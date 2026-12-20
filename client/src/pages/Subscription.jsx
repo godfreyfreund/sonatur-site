@@ -33,8 +33,9 @@ function Stepper({ current }) {
   );
 }
 
-function MethodIcon({ category, size = 22 }) {
-  return <Icon name={PAYMENT_CATEGORY_ICONS[category] || 'wallet'} size={size} />;
+function MethodIcon({ category, icon, size = 22 }) {
+  const name = icon || PAYMENT_CATEGORY_ICONS[category] || 'wallet';
+  return <Icon name={name} size={size} />;
 }
 
 function Receipt({ payment }) {
@@ -869,7 +870,11 @@ export default function Subscription() {
             </div>
           )}
           {methods.length > 0 && (
-            <div className="pay-methods" role="radiogroup" aria-label="Moyens de paiement">
+            <div
+              className={`pay-methods layout-${options?.methodsLayout || 'grid'} cols-${options?.methodsColumns || 2}`}
+              role="radiogroup"
+              aria-label="Moyens de paiement"
+            >
               {methods.map((m) => {
                 const checked = selectedMethod === m.code;
                 const brand = paymentMethodBrand(m);
@@ -880,10 +885,20 @@ export default function Subscription() {
                     role="radio"
                     aria-checked={checked}
                     className={`pay-method brand-${brand}${checked ? ' checked' : ''}${!m.available ? ' disabled' : ''}`}
+                    style={m.brand_color ? { borderLeftColor: m.brand_color } : undefined}
                     disabled={!m.available}
                     onClick={() => { setSelectedMethod(m.code); setError(''); }}
                   >
-                    <span className={`pay-method-ico brand-${brand}`}><MethodIcon category={m.category} /></span>
+                    {m.logo_url ? (
+                      <img src={m.logo_url} alt={m.name} className="pay-method-logo" />
+                    ) : (
+                      <span
+                        className={`pay-method-ico brand-${brand}`}
+                        style={m.brand_color ? { background: m.brand_color + '1a', color: m.brand_color } : undefined}
+                      >
+                        <MethodIcon category={m.category} icon={m.icon} />
+                      </span>
+                    )}
                     <span className="pay-method-body">
                       <strong>{m.name}</strong>
                       {m.description && <span>{m.description}</span>}

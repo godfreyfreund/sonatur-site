@@ -438,6 +438,10 @@ button.parcel-type-card { font: inherit; color: var(--ink); text-align: left; cu
 .parcel-type-card.checked { border-color: var(--green); background: #f1f9f3; box-shadow: 0 0 0 2px rgba(20, 138, 72, 0.12); }
 .pay-note { color: var(--muted); font-size: 0.9rem; margin: -4px 0 18px; }
 .pay-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
+.pay-methods.layout-list { grid-template-columns: 1fr; }
+.pay-methods.cols-1 { grid-template-columns: 1fr; }
+.pay-methods.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pay-method-logo { width: 42px; height: 42px; border-radius: 11px; object-fit: contain; flex-shrink: 0; background: #fff; border: 1px solid #e2ece4; padding: 4px; }
 .pay-method { display: flex; align-items: flex-start; gap: 12px; text-align: left; padding: 15px 16px; background: #fff; border: 1.5px solid #d7e2da; border-left: 4px solid #d7e2da; border-radius: 12px; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; font: inherit; color: var(--ink); width: 100%; }
 .pay-method:hover:not(:disabled) { border-color: var(--green); box-shadow: 0 6px 18px rgba(20, 138, 72, 0.12); }
 .pay-method.checked { border-color: var(--green); background: #f1f9f3; box-shadow: 0 0 0 2px rgba(20, 138, 72, 0.12); }

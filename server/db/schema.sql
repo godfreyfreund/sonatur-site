@@ -148,6 +148,9 @@ CREATE TABLE IF NOT EXISTS payment_methods (
   account_label TEXT,
   account_number TEXT,
   payment_link TEXT,
+  logo_url TEXT,
+  brand_color TEXT,
+  icon TEXT,
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   sort INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -183,6 +186,20 @@ DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'parcel_types' AND column_name = 'image_url') THEN
     ALTER TABLE parcel_types ADD COLUMN image_url TEXT;
+  END IF;
+END $$ LANGUAGE plpgsql;
+
+-- Ajout du champ logo_url si la table existe deja (migration rejouable)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'payment_methods' AND column_name = 'logo_url') THEN
+    ALTER TABLE payment_methods ADD COLUMN logo_url TEXT;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'payment_methods' AND column_name = 'brand_color') THEN
+    ALTER TABLE payment_methods ADD COLUMN brand_color TEXT;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'payment_methods' AND column_name = 'icon') THEN
+    ALTER TABLE payment_methods ADD COLUMN icon TEXT;
   END IF;
 END $$ LANGUAGE plpgsql;
 

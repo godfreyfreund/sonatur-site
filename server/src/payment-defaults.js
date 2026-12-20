@@ -12,6 +12,8 @@ export const DEFAULT_PAYMENT_SETTINGS = {
     "Montant à régler pour valider votre demande de souscription. Le solde est payable selon l'échéancier validé avec votre conseiller.",
   confirmationMessage:
     'Votre paiement a bien été reçu. Votre dossier est en cours de traitement : un conseiller vous contactera pour la suite de la procédure.',
+  methodsLayout: 'grid',
+  methodsColumns: 2,
   stripe: {
     secretKey: '',
     webhookSecret: '',

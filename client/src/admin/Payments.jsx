@@ -14,6 +14,8 @@ const EMPTY_SETTINGS = {
   currencyLabel: 'F CFA',
   depositNote: '',
   confirmationMessage: '',
+  methodsLayout: 'grid',
+  methodsColumns: 2,
   stripe: { secretKey: '', webhookSecret: '' },
   paypal: { clientId: '', clientSecret: '', mode: 'sandbox', eurRate: 655.957 },
 };
@@ -28,6 +30,9 @@ const EMPTY_METHOD = {
   account_label: '',
   account_number: '',
   payment_link: '',
+  logo_url: '',
+  brand_color: '',
+  icon: '',
   enabled: true,
   sort: 10,
 };
@@ -43,6 +48,18 @@ const PARCEL_TYPE_ICON_LABELS = {
   home: 'Maison',
   building: 'Immeuble / commerce',
 };
+
+const PAYMENT_ICON_OPTIONS = [
+  { value: '', label: 'Icône par défaut (selon la catégorie)' },
+  { value: 'credit-card', label: 'Carte bancaire' },
+  { value: 'wallet', label: 'Portefeuille' },
+  { value: 'smartphone', label: 'Smartphone' },
+  { value: 'landmark', label: 'Banque' },
+  { value: 'banknote', label: 'Billet' },
+  { value: 'external-link', label: 'Lien externe' },
+  { value: 'shield-check', label: 'Sécurité' },
+  { value: 'lock', label: 'Cadenas' },
+];
 
 const EMPTY_PARCEL_TYPE = {
   product: 'Parcelle',
@@ -300,6 +317,9 @@ export default function PaymentsManager() {
       account_label: data.account_label,
       account_number: data.account_number,
       payment_link: data.payment_link,
+      logo_url: data.logo_url || '',
+      brand_color: data.brand_color || '',
+      icon: data.icon || '',
       enabled: Boolean(data.enabled),
       sort: Number(data.sort) || 0,
     };
@@ -517,6 +537,29 @@ export default function PaymentsManager() {
               </button>
             </div>
 
+            <h3 className="pay-settings-title">Affichage des moyens de paiement</h3>
+            <p className="pay-settings-help">
+              Mise en page des moyens de paiement sur le site public.
+            </p>
+            <div className="form-grid">
+              <div className="field">
+                <label>Mise en page</label>
+                <select value={settings.methodsLayout} onChange={(e) => updateSetting(null, 'methodsLayout', e.target.value)}>
+                  <option value="grid">Grille (icônes côte à côte)</option>
+                  <option value="list">Liste (un par ligne)</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>Nombre de colonnes</label>
+                <select value={settings.methodsColumns} onChange={(e) => updateSetting(null, 'methodsColumns', e.target.value)}>
+                  <option value="1">1 colonne</option>
+                  <option value="2">2 colonnes</option>
+                  <option value="3">3 colonnes</option>
+                </select>
+              </div>
+            </div>
+            <div className="pay-settings-sep" />
+
             <h3 className="pay-settings-title">Montant demandé à la souscription</h3>
             <div className="form-grid">
               <div className="field">
@@ -638,7 +681,11 @@ export default function PaymentsManager() {
                         <td>{m.sort}</td>
                         <td>
                           <div className="pay-method-admin">
-                            <span className={`pay-method-ico brand-${paymentMethodBrand(m)}`}><Icon name={PAYMENT_CATEGORY_ICONS[m.category] || 'wallet'} size={18} /></span>
+                            {m.logo_url ? (
+                            <img src={m.logo_url} alt={m.name} className="pay-method-logo" />
+                          ) : (
+                            <span className={`pay-method-ico brand-${paymentMethodBrand(m)}`} style={m.brand_color ? { background: m.brand_color + '1a', color: m.brand_color } : undefined}><Icon name={m.icon || PAYMENT_CATEGORY_ICONS[m.category] || 'wallet'} size={18} /></span>
+                          )}
                             <div>
                               <div className="cell-strong">{m.name}</div>
                               {m.description && <div className="cell-sub">{m.description}</div>}
@@ -921,6 +968,23 @@ export default function PaymentsManager() {
                   <div className="hint">
                     Utilisé avec le traitement « Lien de paiement externe ». Variables disponibles : <code>{'{reference}'}</code>, <code>{'{amount}'}</code>, <code>{'{amount_eur}'}</code>.
                   </div>
+                </div>
+                <div className="field full">
+                  <label>Logo du moyen de paiement</label>
+                  <ImageInput value={methodModal.data.logo_url} onChange={(value) => updateMethod('logo_url', value)} hint="Logo affiché sur le site public (JPG, PNG, WebP). Laissez vide pour utiliser l’icône par défaut." />
+                </div>
+                <div className="field">
+                  <label>Couleur de marque (hex)</label>
+                  <input type="text" value={methodModal.data.brand_color} onChange={(e) => updateMethod('brand_color', e.target.value)} placeholder="Ex. #f26a00" />
+                  <div className="hint">Couleur d’accent du moyen. Laissez vide pour la couleur automatique.</div>
+                </div>
+                <div className="field">
+                  <label>Icône</label>
+                  <select value={methodModal.data.icon} onChange={(e) => updateMethod('icon', e.target.value)}>
+                    {PAYMENT_ICON_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="field full">
                   <label className="pay-check">

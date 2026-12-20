@@ -66,6 +66,8 @@ export function sanitizePaymentSettings(input, existingRaw) {
     currencyLabel: boundedString(body.currencyLabel ?? existing.currencyLabel, 'Libellé de la devise', { max: 20 }),
     depositNote: boundedString(body.depositNote ?? existing.depositNote ?? '', 'Note sur le montant', { max: 1500, required: false }),
     confirmationMessage: boundedString(body.confirmationMessage ?? existing.confirmationMessage ?? '', 'Message de confirmation', { max: 1500, required: false }),
+    methodsLayout: ['grid', 'list'].includes(body.methodsLayout) ? body.methodsLayout : existing.methodsLayout,
+    methodsColumns: [1, 2, 3].includes(Number(body.methodsColumns)) ? Number(body.methodsColumns) : existing.methodsColumns,
     stripe: {
       secretKey: nextSecret(body.stripe?.secretKey, existing.stripe.secretKey),
       webhookSecret: nextSecret(body.stripe?.webhookSecret, existing.stripe.webhookSecret),
@@ -132,6 +134,9 @@ export function publicMethod(method, settings) {
     instructions: method.instructions || '',
     account_label: method.account_label || '',
     account_number: method.account_number || '',
+    logo_url: method.logo_url || '',
+    brand_color: method.brand_color || '',
+    icon: method.icon || '',
     sort: Number(method.sort || 0),
     available: isProviderReady(method, settings),
   };
@@ -149,6 +154,8 @@ export async function getPublicPaymentOptions() {
     currencyLabel: settings.currencyLabel,
     depositNote: settings.depositNote,
     confirmationMessage: settings.confirmationMessage,
+    methodsLayout: settings.methodsLayout || 'grid',
+    methodsColumns: Number(settings.methodsColumns) || 2,
     methods: rows.map((m) => publicMethod(m, settings)),
   };
 }
@@ -201,6 +208,9 @@ export async function publicPayment(payment, settingsOverride) {
     instructions: method?.instructions || snapshot.instructions || '',
     account_label: method?.account_label || snapshot.account_label || '',
     account_number: method?.account_number || snapshot.account_number || '',
+    logo_url: method?.logo_url || snapshot.logo_url || '',
+    brand_color: method?.brand_color || snapshot.brand_color || '',
+    icon: method?.icon || snapshot.icon || '',
     available: method ? isProviderReady(method, settings) : false,
   };
   const details = payment.details || {};
@@ -294,13 +304,16 @@ export async function createSubscriptionPayment({ requestReference, methodCode }
   );
 
   const reference = await generatePaymentReference();
-  const snapshot = {
+  const     snapshot = {
     method: {
       category: method.category,
       description: method.description || '',
       instructions: method.instructions || '',
       account_label: method.account_label || '',
       account_number: method.account_number || '',
+      logo_url: method.logo_url || '',
+      brand_color: method.brand_color || '',
+      icon: method.icon || '',
     },
   };
   const { rows } = await query(
