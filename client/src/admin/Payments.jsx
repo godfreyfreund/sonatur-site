@@ -54,7 +54,7 @@ function payerName(data = {}) {
 
 function paymentSummary(p) {
   const d = p.request_data || {};
-  return [payerName(d), d.productType, d.site].filter(Boolean).join(' — ') || '—';
+  return [payerName(d), d.productType, d.parcelType, d.site].filter(Boolean).join(' — ') || '—';
 }
 
 function paymentAmount(p) {
@@ -578,6 +578,7 @@ export default function PaymentsManager() {
               <div><dt>Demandeur</dt><dd>{payerName(selected.request_data)}</dd></div>
               <div><dt>Statut de la demande</dt><dd>{selected.request_status}</dd></div>
               <div><dt>Produit</dt><dd>{selected.request_data?.productType || '—'}</dd></div>
+              <div><dt>Type de parcelle</dt><dd>{selected.request_data?.parcelType || '—'}</dd></div>
               <div><dt>Site</dt><dd>{selected.request_data?.site || '—'}</dd></div>
               <div><dt>Adresse e-mail</dt><dd>{selected.request_data?.email || '—'}</dd></div>
               <div><dt>Téléphone</dt><dd>{selected.request_data?.phone || '—'}</dd></div>

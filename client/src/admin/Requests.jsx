@@ -22,6 +22,7 @@ const DATA_LABELS = {
   parcelNumber: 'N° de parcelle',
   description: 'Description',
   productType: 'Produit souhaité',
+  parcelType: 'Type de parcelle',
   attachment_url: 'Pièce jointe',
   receipt_url: 'Quittance de solde',
   mode: 'Moyen de vérification',
@@ -44,6 +45,7 @@ function summary(req) {
   if (d.name) parts.push(d.name);
   if (d.firstName || d.lastName) parts.push(`${d.firstName || ''} ${d.lastName || ''}`.trim());
   if (d.productType) parts.push(d.productType);
+  if (d.parcelType) parts.push(d.parcelType);
   if (d.dossier_number) parts.push(`Dossier ${d.dossier_number}`);
   if (d.subject) parts.push(d.subject);
   if (d.nature) parts.push(d.nature);

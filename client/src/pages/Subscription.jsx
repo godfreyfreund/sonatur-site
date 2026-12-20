@@ -7,7 +7,15 @@ import {
 import Icon from '../components/icons.jsx';
 import { Field, ServiceShell } from './Services.jsx';
 
-const STEPS = ['Votre demande', 'Paiement', 'Confirmation'];
+const STEPS = ['Votre demande', 'Type de parcelle', 'Paiement', 'Confirmation'];
+
+const PARCEL_TYPE_ICONS = {
+  habitation: 'home',
+  commerce: 'building',
+  'plateau-residentiel': 'building',
+  'plateau-bureau': 'building',
+  'villa-dafra': 'home',
+};
 
 const EMPTY_FORM = {
   productType: '', site: '', lastName: '', firstName: '',
@@ -57,6 +65,9 @@ function Receipt({ payment }) {
         <div><span>Moyen de paiement</span><strong>{payment.method_name}</strong></div>
         <div><span>Payeur</span><strong>{payer || '—'}</strong></div>
         <div><span>Produit</span><strong>{payment.request?.productType}</strong></div>
+        {payment.request?.parcelType && (
+          <div><span>Type de parcelle</span><strong>{payment.request.parcelType}</strong></div>
+        )}
         <div><span>Site</span><strong>{payment.request?.site_name || payment.request?.site}</strong></div>
         {payment.payer_reference && (
           <div><span>Référence de transaction</span><strong>{payment.payer_reference}</strong></div>
@@ -239,7 +250,7 @@ function PaymentPanel({ reference, retour, annule }) {
   const isOnline = ['stripe', 'paypal'].includes(payment.provider);
   const canRetry = ['En attente', 'Échoué'].includes(payment.status);
   const isManual = !isOnline;
-  const currentStep = payment.status === 'Payé' ? 2 : 1;
+  const currentStep = payment.status === 'Payé' ? 3 : 2;
   const payerName = `${payment.request?.firstName || ''} ${payment.request?.lastName || ''}`.trim();
 
   return (
@@ -259,6 +270,9 @@ function PaymentPanel({ reference, retour, annule }) {
           <div><span>Référence de la demande</span><strong>{payment.request?.reference}</strong></div>
           <div><span>Demandeur</span><strong>{payerName || '—'}</strong></div>
           <div><span>Produit et site</span><strong>{payment.request?.productType} — {payment.request?.site_name || payment.request?.site}</strong></div>
+          {payment.request?.parcelType && (
+            <div><span>Type de parcelle</span><strong>{payment.request.parcelType}</strong></div>
+          )}
           <div className="pay-recap-amount"><span>{payment.deposit_label}</span><strong>{payment.amount_formatted}</strong></div>
         </div>
 
@@ -432,6 +446,11 @@ export default function Subscription() {
   const [form, setForm] = useState({ ...EMPTY_FORM, productType: prefillProduct, site: prefillSite });
   const [sites, setSites] = useState([]);
   const [requestInfo, setRequestInfo] = useState(null);
+  const [parcelType, setParcelType] = useState(null);
+  const [parcelTypes, setParcelTypes] = useState([]);
+  const [typesLoading, setTypesLoading] = useState(false);
+  const [typesError, setTypesError] = useState('');
+  const [typeBusy, setTypeBusy] = useState('');
   const [options, setOptions] = useState(null);
   const [optionsError, setOptionsError] = useState('');
   const [selectedMethod, setSelectedMethod] = useState('');
@@ -442,6 +461,16 @@ export default function Subscription() {
   useEffect(() => {
     api('/api/sites').then(setSites).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!requestInfo || parcelType) return;
+    setTypesLoading(true);
+    setTypesError('');
+    api(`/api/services/subscription/parcel-types?product=${encodeURIComponent(requestInfo.productType)}`)
+      .then((data) => setParcelTypes(data.types || []))
+      .catch((err) => setTypesError(err.message))
+      .finally(() => setTypesLoading(false));
+  }, [requestInfo, parcelType]);
 
   useEffect(() => {
     if (paymentRef) return;
@@ -466,6 +495,7 @@ export default function Subscription() {
     setBusy(true);
     try {
       const data = await api('/api/services/subscription', { method: 'POST', body: form });
+      setParcelType(null);
       setRequestInfo({
         reference: data.reference,
         productType: form.productType,
@@ -481,6 +511,23 @@ export default function Subscription() {
       setError(err.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function selectParcelType(type) {
+    setTypeBusy(type.code);
+    setError('');
+    try {
+      const data = await api('/api/services/subscription/parcel-type', {
+        method: 'POST',
+        body: { reference: requestInfo.reference, parcelType: type.code },
+      });
+      setParcelType({ code: data.parcelTypeCode || type.code, name: data.parcelType || type.name });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setTypeBusy('');
     }
   }
 
@@ -525,6 +572,83 @@ export default function Subscription() {
     );
   }
 
+  if (requestInfo && !parcelType) {
+    return (
+      <ServiceShell
+        eyebrow="Service en ligne"
+        title="Sélection du type de parcelle"
+        subtitle="Votre demande est enregistrée. Choisissez le type de parcelle qui correspond à votre projet avant de régler les frais de souscription."
+        crumb="Type de parcelle"
+      >
+        <Stepper current={1} />
+        <div className="form-card pay-shell">
+          <div className="pay-head">
+            <div>
+              <span className="eyebrow">Étape 2 sur 4</span>
+              <h2>Quel type de parcelle souhaitez-vous ?</h2>
+            </div>
+            <span className="badge blue">Demande enregistrée</span>
+          </div>
+          <div className="pay-recap">
+            <div><span>Référence de la demande</span><strong>{requestInfo.reference}</strong></div>
+            <div><span>Demandeur</span><strong>{requestInfo.fullName}</strong></div>
+            <div><span>Produit</span><strong>{requestInfo.productType}</strong></div>
+            <div><span>Site</span><strong>{requestInfo.siteLabel}</strong></div>
+            <div className="pay-recap-amount">
+              <span>{requestInfo.depositLabel}</span>
+              <strong>{requestInfo.amountFormatted}</strong>
+            </div>
+          </div>
+          {error && <div className="alert error">{error}</div>}
+          {typesError && <div className="alert error">{typesError}</div>}
+          {typesLoading && <div className="loading"><div className="spinner" />Chargement des types de parcelle…</div>}
+          {!typesLoading && !typesError && parcelTypes.length === 0 && (
+            <div className="alert error">
+              Aucun type de parcelle n’est disponible pour le moment. Contactez nos services au numéro vert.
+            </div>
+          )}
+          {parcelTypes.length > 0 && (
+            <div className="parcel-types" role="radiogroup" aria-label="Type de parcelle">
+              {parcelTypes.map((t) => (
+                <article key={t.code} className="parcel-type-card">
+                  <span className="parcel-type-ico"><Icon name={PARCEL_TYPE_ICONS[t.code] || 'home'} size={24} /></span>
+                  <h3>{t.name}</h3>
+                  {t.description && <p>{t.description}</p>}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => selectParcelType(t)}
+                    disabled={Boolean(typeBusy)}
+                  >
+                    {typeBusy === t.code ? 'Enregistrement…' : 'Choisir ce type'}
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => { setRequestInfo(null); setParcelType(null); setError(''); }}
+              disabled={Boolean(typeBusy)}
+            >
+              <Icon name="arrow-left" size={15} /> Modifier ma demande
+            </button>
+          </div>
+        </div>
+        <div className="callout">
+          <h3>Besoin d’aide ?</h3>
+          <p>
+            Numéro vert : <strong>{settings.contact?.tollFree || '80 00 13 84'}</strong> ·
+            Services commerciaux : <a href={`https://wa.me/${(settings.contact?.whatsapp || '22670702740').replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer">{settings.contact?.phoneCommercial || '+226 70 70 27 40'}</a> ·
+            <Link to="/contact"> Nous écrire</Link>
+          </p>
+        </div>
+      </ServiceShell>
+    );
+  }
+
   if (requestInfo) {
     const methods = options?.methods || [];
     const selected = methods.find((m) => m.code === selectedMethod);
@@ -535,11 +659,11 @@ export default function Subscription() {
         subtitle="Votre demande est enregistrée. Choisissez maintenant votre moyen de paiement pour régler les frais de souscription."
         crumb="Souscription"
       >
-        <Stepper current={1} />
+        <Stepper current={2} />
         <div className="form-card pay-shell">
           <div className="pay-head">
             <div>
-              <span className="eyebrow">Étape 2 sur 3</span>
+              <span className="eyebrow">Étape 3 sur 4</span>
               <h2>Choisissez votre moyen de paiement</h2>
             </div>
             <span className="badge blue">Demande enregistrée</span>
@@ -548,6 +672,7 @@ export default function Subscription() {
             <div><span>Référence de la demande</span><strong>{requestInfo.reference}</strong></div>
             <div><span>Demandeur</span><strong>{requestInfo.fullName}</strong></div>
             <div><span>Produit</span><strong>{requestInfo.productType}</strong></div>
+            <div><span>Type de parcelle</span><strong>{parcelType.name}</strong></div>
             <div><span>Site</span><strong>{requestInfo.siteLabel}</strong></div>
             <div className="pay-recap-amount">
               <span>{requestInfo.depositLabel}</span>
@@ -610,7 +735,15 @@ export default function Subscription() {
             <button
               type="button"
               className="btn btn-outline"
-              onClick={() => { setRequestInfo(null); setError(''); }}
+              onClick={() => { setParcelType(null); setError(''); }}
+              disabled={busy}
+            >
+              Modifier le type de parcelle
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => { setRequestInfo(null); setParcelType(null); setError(''); }}
               disabled={busy}
             >
               Modifier ma demande
@@ -641,9 +774,10 @@ export default function Subscription() {
         <h3 style={{ marginBottom: 8 }}>Procédure de souscription</h3>
         <ol className="steps" style={{ marginTop: 6 }}>
           <li><span className="step-dot">1</span><span><span className="step-label">Remplir et valider le formulaire de demande en ligne</span></span></li>
-          <li><span className="step-dot">2</span><span><span className="step-label">Régler les frais de souscription : carte bancaire, PayPal, Mobile Money, virement ou espèces</span></span></li>
-          <li><span className="step-dot">3</span><span><span className="step-label">Recevoir votre reçu de paiement et la confirmation de prise en charge</span></span></li>
-          <li><span className="step-dot">4</span><span><span className="step-label">Poursuivre la constitution du dossier avec votre conseiller</span></span></li>
+          <li><span className="step-dot">2</span><span><span className="step-label">Sélectionner le type de parcelle souhaité</span></span></li>
+          <li><span className="step-dot">3</span><span><span className="step-label">Régler les frais de souscription : carte bancaire, PayPal, Mobile Money, virement ou espèces</span></span></li>
+          <li><span className="step-dot">4</span><span><span className="step-label">Recevoir votre reçu de paiement et la confirmation de prise en charge</span></span></li>
+          <li><span className="step-dot">5</span><span><span className="step-label">Poursuivre la constitution du dossier avec votre conseiller</span></span></li>
         </ol>
         {options && (
           <div className="pay-intro-amount">
@@ -662,7 +796,7 @@ export default function Subscription() {
       <form className="form-card" onSubmit={onSubmit}>
         {error && <div className="alert error">{error}</div>}
         <h3>Demande de souscription</h3>
-        <p className="form-intro">Les champs marqués d’un astérisque sont obligatoires. Vous choisirez votre moyen de paiement à l’étape suivante.</p>
+        <p className="form-intro">Les champs marqués d’un astérisque sont obligatoires. Vous choisirez le type de parcelle, puis votre moyen de paiement, aux étapes suivantes.</p>
         <div className="form-grid">
           <Field label="Produit souhaité" required>
             <select value={form.productType} onChange={(e) => set('productType')(e.target.value)} required>
@@ -708,7 +842,7 @@ export default function Subscription() {
         </div>
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            {busy ? 'Enregistrement…' : 'Continuer vers le paiement'}
+            {busy ? 'Envoi…' : 'Envoyer ma demande'}
           </button>
         </div>
       </form>

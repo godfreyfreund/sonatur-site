@@ -421,6 +421,13 @@ table.data td.actions button { margin-right: 6px; }
 .pay-recap .pay-recap-amount strong { font-size: 1.5rem; color: var(--green-deep); }
 .pay-recap.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 18px; }
 .pay-recap.compact .pay-recap-amount strong { font-size: 1.35rem; }
+.parcel-types { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0; }
+.parcel-type-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; background: #fff; border: 1.5px solid #d7e2da; border-radius: 14px; padding: 20px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.parcel-type-card:hover { border-color: var(--green); box-shadow: 0 8px 24px rgba(20, 138, 72, 0.12); }
+.parcel-type-ico { width: 46px; height: 46px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: #eaf5ee; color: var(--green-dark); }
+.parcel-type-card h3 { margin: 4px 0 0; font-size: 1.08rem; color: var(--green-deep); }
+.parcel-type-card p { margin: 0; font-size: 0.88rem; color: var(--muted); line-height: 1.5; flex: 1; }
+.parcel-type-card .btn { margin-top: 8px; }
 .pay-note { color: var(--muted); font-size: 0.9rem; margin: -4px 0 18px; }
 .pay-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
 .pay-method { display: flex; align-items: flex-start; gap: 12px; text-align: left; padding: 15px 16px; background: #fff; border: 1.5px solid #d7e2da; border-radius: 12px; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; font: inherit; color: var(--ink); width: 100%; }
@@ -536,7 +543,7 @@ table.data td.actions button { margin-right: 6px; }
   .admin-top { padding: 12px 16px; }
   .modal { padding: 20px 16px 32px; }
   .modal-head { top: -20px; padding-top: 20px; margin-top: -20px; }
-  .pay-methods, .pay-recap, .pay-recap.compact, .pay-summary-strip { grid-template-columns: 1fr; }
+  .pay-methods, .parcel-types, .pay-recap, .pay-recap.compact, .pay-summary-strip { grid-template-columns: 1fr; }
   .pay-shell { padding: 22px 18px; }
   .pay-stepper li { flex: 1 1 100%; }
   .receipt { padding: 18px 16px; }

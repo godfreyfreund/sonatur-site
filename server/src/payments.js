@@ -235,6 +235,7 @@ export async function publicPayment(payment, settingsOverride) {
       reference: request.reference,
       status: request.status,
       productType: data.productType || '',
+      parcelType: data.parcelType || '',
       site: data.site || '',
       site_name: siteName || data.site || '',
       lastName: data.lastName || '',
@@ -378,9 +379,14 @@ async function stripeRequest(settings, apiPath, { method = 'GET', form, idempote
   return res.json();
 }
 
+function subscriptionLabel(settings, requestData) {
+  const item = [requestData.productType, requestData.parcelType].filter(Boolean).join(' · ') || 'Souscription';
+  return `${settings.depositLabel} — ${item}`;
+}
+
 async function createStripeCheckout(payment, settings, requestData, baseUrl) {
   if (!settings.stripe.secretKey) throw new HttpError(400, providerNotReadyMessage({ provider: 'stripe' }));
-  const label = `${settings.depositLabel} — ${requestData.productType || 'Souscription'}`;
+  const label = subscriptionLabel(settings, requestData);
   const form = {
     mode: 'payment',
     success_url: `${baseUrl}/services/souscription?paiement=${encodeURIComponent(payment.reference)}&retour=1`,
@@ -499,7 +505,7 @@ async function createPayPalCheckout(payment, settings, requestData, baseUrl) {
         reference_id: payment.reference,
         custom_id: String(payment.id),
         invoice_id: payment.reference,
-        description: `${settings.depositLabel} — ${requestData.productType || 'Souscription'} (${payment.reference})`.slice(0, 127),
+        description: `${subscriptionLabel(settings, requestData)} (${payment.reference})`.slice(0, 127),
         amount: { currency_code: 'EUR', value: eurAmount },
       },
     ],

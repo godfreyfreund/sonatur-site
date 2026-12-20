@@ -4,6 +4,7 @@ import { query } from '../db.js';
 import { asyncHandler, HttpError } from '../http.js';
 import { str, optional, email, phone, oneOf } from '../validate.js';
 import { createRequest, findDossier, publicDossier } from '../requests.js';
+import { parcelTypesForProduct, findParcelType } from '../parcel-types.js';
 import { saveBuffer } from '../media.js';
 import { cloudinaryEnabled } from '../config.js';
 import {
@@ -242,13 +243,40 @@ publicRouter.post('/services/subscription', asyncHandler(async (req, res) => {
   const created = await createRequest('souscription', 'SOU', data);
   res.status(201).json({
     reference: created.reference,
-    message: "Votre demande de souscription a bien été enregistrée. Vous pouvez maintenant régler les frais de souscription en ligne.",
+    message: "Votre demande de souscription a bien été enregistrée. Choisissez le type de parcelle puis réglez les frais de souscription en ligne.",
     amount,
     amount_formatted: formatAmount(amount, settings),
     deposit_label: settings.depositLabel,
     currency: settings.currency,
     currency_label: settings.currencyLabel,
   });
+}));
+
+publicRouter.get('/services/subscription/parcel-types', asyncHandler(async (req, res) => {
+  const product = optional(req.query.product, 'Produit', { max: 80 })
+    || 'Parcelle';
+  if (!['Parcelle', 'Plateau résidentiel', 'Plateau de bureau', 'Villa (Résidences DAFRA)'].includes(product)) {
+    throw new HttpError(400, 'Produit inconnu.');
+  }
+  res.json({ product, types: parcelTypesForProduct(product) });
+}));
+
+// Enregistre le type de parcelle choisi avant le paiement.
+publicRouter.post('/services/subscription/parcel-type', asyncHandler(async (req, res) => {
+  const reference = str(req.body.reference, 'Référence de la demande', { min: 4, max: 40 });
+  const parcelTypeCode = str(req.body.parcelType, 'Type de parcelle', { min: 2, max: 80 });
+  const { rows } = await query(
+    "SELECT id, data FROM requests WHERE upper(reference) = upper($1) AND type = 'souscription'",
+    [reference],
+  );
+  const request = rows[0];
+  if (!request) throw new HttpError(404, 'Demande de souscription introuvable.');
+  const productType = request.data?.productType || 'Parcelle';
+  const type = findParcelType(productType, parcelTypeCode);
+  if (!type) throw new HttpError(400, "Ce type de parcelle n'est pas proposé pour ce produit.");
+  const data = { ...(request.data || {}), parcelType: type.name };
+  await query('UPDATE requests SET data = $1::jsonb, updated_at = now() WHERE id = $2', [JSON.stringify(data), request.id]);
+  res.json({ reference, parcelType: type.name, parcelTypeCode: type.code });
 }));
 
 // ------------------------- Paiement de la souscription -------------------------
