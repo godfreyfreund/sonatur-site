@@ -7,7 +7,13 @@ import {
 import Icon from '../components/icons.jsx';
 import { Field, ServiceShell } from './Services.jsx';
 
-const STEPS = ['Votre demande', 'Type de parcelle', 'Paiement', 'Confirmation'];
+const STEPS = ['Votre demande', 'Type de parcelle', 'Parcelle', 'Paiement', 'Confirmation'];
+
+const PRODUCT_TYPE_MAP = {
+  'Parcelle': 'parcelles',
+  'Plateau résidentiel': 'plateaux-residentiels',
+  'Plateau de bureau': 'plateaux-bureaux',
+};
 
 const EMPTY_FORM = {
   productType: '', site: '', lastName: '', firstName: '',
@@ -59,6 +65,9 @@ function Receipt({ payment }) {
         <div><span>Produit</span><strong>{payment.request?.productType}</strong></div>
         {payment.request?.parcelType && (
           <div><span>Type de parcelle</span><strong>{payment.request.parcelType}</strong></div>
+        )}
+        {payment.request?.parcelTitle && (
+          <div><span>Parcelle choisie</span><strong>{payment.request.parcelTitle}</strong></div>
         )}
         <div><span>Site</span><strong>{payment.request?.site_name || payment.request?.site}</strong></div>
         {payment.payer_reference && (
@@ -242,7 +251,7 @@ function PaymentPanel({ reference, retour, annule }) {
   const isOnline = ['stripe', 'paypal'].includes(payment.provider);
   const canRetry = ['En attente', 'Échoué'].includes(payment.status);
   const isManual = !isOnline;
-  const currentStep = payment.status === 'Payé' ? 3 : 2;
+  const currentStep = payment.status === 'Payé' ? 4 : 3;
   const payerName = `${payment.request?.firstName || ''} ${payment.request?.lastName || ''}`.trim();
 
   return (
@@ -444,6 +453,11 @@ export default function Subscription() {
   const [typesLoading, setTypesLoading] = useState(true);
   const [typesError, setTypesError] = useState('');
   const [typeBusy, setTypeBusy] = useState('');
+  const [selectedParcel, setSelectedParcel] = useState(null);
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState('');
+  const [parcelBusy, setParcelBusy] = useState('');
   const [options, setOptions] = useState(null);
   const [optionsError, setOptionsError] = useState('');
   const [selectedMethod, setSelectedMethod] = useState('');
@@ -471,6 +485,24 @@ export default function Subscription() {
     return () => { cancelled = true; };
   }, [typeProduct, requestInfo, parcelType]);
 
+  // Charge les parcelles (produits) du type correspondant une fois le type choisi.
+  useEffect(() => {
+    if (!parcelType || selectedParcel) return undefined;
+    const productType = PRODUCT_TYPE_MAP[requestInfo?.productType];
+    if (!productType) {
+      setProducts([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setProductsLoading(true);
+    setProductsError('');
+    api(`/api/products?type=${encodeURIComponent(productType)}`)
+      .then((data) => { if (!cancelled) setProducts(Array.isArray(data) ? data : (data.items || [])); })
+      .catch((err) => { if (!cancelled) setProductsError(err.message); })
+      .finally(() => { if (!cancelled) setProductsLoading(false); });
+    return () => { cancelled = true; };
+  }, [parcelType, selectedParcel, requestInfo]);
+
   useEffect(() => {
     if (paymentRef) return;
     setOptionsError('');
@@ -491,29 +523,13 @@ export default function Subscription() {
   async function onSubmit(e) {
     e.preventDefault();
     setError('');
-    const chosen = parcelTypes.find((t) => t.code === chosenType);
     if (!form.productType) {
       setError('Choisissez un produit.');
-      return;
-    }
-    if (!chosen) {
-      setError('Choisissez un type de maison ou de parcelle.');
       return;
     }
     setBusy(true);
     try {
       const data = await api('/api/services/subscription', { method: 'POST', body: form });
-      let savedType = null;
-      try {
-        const saved = await api('/api/services/subscription/parcel-type', {
-          method: 'POST',
-          body: { reference: data.reference, parcelType: chosen.code },
-        });
-        savedType = { code: saved.parcelTypeCode || chosen.code, name: saved.parcelType || chosen.name };
-      } catch (err) {
-        savedType = null;
-      }
-      setParcelType(savedType);
       setRequestInfo({
         reference: data.reference,
         productType: form.productType,
@@ -524,6 +540,9 @@ export default function Subscription() {
         amountFormatted: data.amount_formatted,
         depositLabel: data.deposit_label,
       });
+      // Le type de parcelle est choisi a l'etape suivante (page dediee),
+      // pas dans le formulaire : on laisse parcelType null pour afficher la selection.
+      setParcelType(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.message);
@@ -540,12 +559,45 @@ export default function Subscription() {
         method: 'POST',
         body: { reference: requestInfo.reference, parcelType: type.code },
       });
-      setParcelType({ code: data.parcelTypeCode || type.code, name: data.parcelType || type.name });
+      const price = Number(data.price || type.price || 0);
+      setParcelType({ code: data.parcelTypeCode || type.code, name: data.parcelType || type.name, price });
+      setRequestInfo((prev) => ({
+        ...prev,
+        amount: price > 0 ? price : prev.amount,
+        amountFormatted: price > 0
+          ? `${price.toLocaleString('fr-FR')} F CFA`
+          : prev.amountFormatted,
+      }));
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.message);
     } finally {
       setTypeBusy('');
+    }
+  }
+
+  async function selectProduct(product) {
+    setParcelBusy(product.id);
+    setError('');
+    try {
+      const data = await api('/api/services/subscription/parcel', {
+        method: 'POST',
+        body: { reference: requestInfo.reference, productId: product.id },
+      });
+      const price = Number(data.price || 0);
+      setSelectedParcel({ id: product.id, title: product.title, price });
+      setRequestInfo((prev) => ({
+        ...prev,
+        amount: price > 0 ? price : prev.amount,
+        amountFormatted: price > 0
+          ? `${price.toLocaleString('fr-FR')} F CFA`
+          : prev.amountFormatted,
+      }));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setParcelBusy('');
     }
   }
 
@@ -590,6 +642,98 @@ export default function Subscription() {
     );
   }
 
+  if (requestInfo && parcelType && !selectedParcel && productsLoading) {
+    return (
+      <ServiceShell
+        eyebrow="Service en ligne"
+        title="Sélection de la parcelle"
+        subtitle="Chargement des parcelles disponibles…"
+        crumb="Parcelle"
+      >
+        <Stepper current={2} />
+        <div className="form-card pay-shell">
+          <div className="loading"><div className="spinner" />Chargement des parcelles…</div>
+        </div>
+      </ServiceShell>
+    );
+  }
+
+  if (requestInfo && parcelType && !selectedParcel && (products.length > 0 || productsError)) {
+    return (
+      <ServiceShell
+        eyebrow="Service en ligne"
+        title="Sélection de la parcelle"
+        subtitle="Votre type de parcelle est enregistré. Choisissez maintenant la parcelle qui correspond à votre projet."
+        crumb="Parcelle"
+      >
+        <Stepper current={2} />
+        <div className="form-card pay-shell">
+          <div className="pay-head">
+            <div>
+              <span className="eyebrow">Étape 3 sur 5</span>
+              <h2>Quelle parcelle souhaitez-vous ?</h2>
+            </div>
+            <span className="badge blue">Demande enregistrée</span>
+          </div>
+          <div className="pay-recap">
+            <div><span>Référence de la demande</span><strong>{requestInfo.reference}</strong></div>
+            <div><span>Demandeur</span><strong>{requestInfo.fullName}</strong></div>
+            <div><span>Produit</span><strong>{requestInfo.productType}</strong></div>
+            <div><span>Type de parcelle</span><strong>{parcelType.name}</strong></div>
+            <div><span>Site</span><strong>{requestInfo.siteLabel}</strong></div>
+          </div>
+          {error && <div className="alert error">{error}</div>}
+          {productsError && <div className="alert error">{productsError}</div>}
+          {products.length === 0 && !productsError && (
+            <div className="alert error">
+              Aucune parcelle disponible pour ce type. Contactez nos services au numéro vert.
+            </div>
+          )}
+          {products.length > 0 && (
+            <div className="parcel-types" role="radiogroup" aria-label="Parcelle">
+              {products.map((p) => (
+                <article key={p.id} className="parcel-type-card">
+                  {p.image_url && (
+                    <div className="parcel-type-image">
+                      <img src={p.image_url} alt={p.title} />
+                    </div>
+                  )}
+                  <span className="parcel-type-ico"><Icon name="map-pin" size={24} /></span>
+                  <h3>{p.title}</h3>
+                  {p.location && <p>{p.location}</p>}
+                  {p.surface && <p className="cell-sub">Superficie : {p.surface}</p>}
+                  {Number(p.price) > 0 && (
+                    <p className="parcel-type-price">
+                      Prix : <strong>{Number(p.price).toLocaleString('fr-FR')} F CFA</strong>
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => selectProduct(p)}
+                    disabled={Boolean(parcelBusy)}
+                  >
+                    {parcelBusy === p.id ? 'Enregistrement…' : 'Choisir cette parcelle'}
+                  </button>
+                </article>
+              ))}
+            </div>
+          )}
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => { setParcelType(null); setSelectedParcel(null); setError(''); }}
+              disabled={Boolean(parcelBusy)}
+            >
+              <Icon name="arrow-left" size={15} /> Modifier le type de parcelle
+            </button>
+          </div>
+        </div>
+      </ServiceShell>
+    );
+  }
+
   if (requestInfo && !parcelType) {
     return (
       <ServiceShell
@@ -629,9 +773,19 @@ export default function Subscription() {
             <div className="parcel-types" role="radiogroup" aria-label="Type de parcelle">
               {parcelTypes.map((t) => (
                 <article key={t.code} className="parcel-type-card">
+                  {t.image_url && (
+                    <div className="parcel-type-image">
+                      <img src={t.image_url} alt={t.name} />
+                    </div>
+                  )}
                   <span className="parcel-type-ico"><Icon name={t.icon || 'home'} size={24} /></span>
                   <h3>{t.name}</h3>
                   {t.description && <p>{t.description}</p>}
+                  {Number(t.price || 0) > 0 && (
+                    <p className="parcel-type-price">
+                      Frais de souscription : <strong>{Number(t.price).toLocaleString('fr-FR')} F CFA</strong>
+                    </p>
+                  )}
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -667,7 +821,12 @@ export default function Subscription() {
     );
   }
 
-  if (requestInfo) {
+  const canShowPayment = requestInfo && parcelType && (
+    selectedParcel ||
+    !PRODUCT_TYPE_MAP[requestInfo.productType] ||
+    (products.length === 0 && !productsLoading && !productsError)
+  );
+  if (canShowPayment) {
     const methods = options?.methods || [];
     const selected = methods.find((m) => m.code === selectedMethod);
     return (
@@ -677,11 +836,11 @@ export default function Subscription() {
         subtitle="Votre type de parcelle est enregistré. Choisissez maintenant votre moyen de paiement pour régler les frais de souscription."
         crumb="Souscription"
       >
-        <Stepper current={2} />
+        <Stepper current={3} />
         <div className="form-card pay-shell">
           <div className="pay-head">
             <div>
-              <span className="eyebrow">Étape 3 sur 4</span>
+              <span className="eyebrow">Étape 4 sur 5</span>
               <h2>Choisissez votre moyen de paiement</h2>
             </div>
             <span className="badge blue">Demande enregistrée</span>
@@ -691,6 +850,9 @@ export default function Subscription() {
             <div><span>Demandeur</span><strong>{requestInfo.fullName}</strong></div>
             <div><span>Produit</span><strong>{requestInfo.productType}</strong></div>
             <div><span>Type de parcelle</span><strong>{parcelType.name}</strong></div>
+            {selectedParcel && (
+              <div><span>Parcelle choisie</span><strong>{selectedParcel.title}</strong></div>
+            )}
             <div><span>Site</span><strong>{requestInfo.siteLabel}</strong></div>
             <div className="pay-recap-amount">
               <span>{requestInfo.depositLabel}</span>
@@ -754,7 +916,7 @@ export default function Subscription() {
             <button
               type="button"
               className="btn btn-outline"
-              onClick={() => { setParcelType(null); setError(''); }}
+              onClick={() => { setParcelType(null); setSelectedParcel(null); setProducts([]); setError(''); }}
               disabled={busy}
             >
               Modifier le type de parcelle
@@ -826,38 +988,11 @@ export default function Subscription() {
               <option>Villa (Résidences DAFRA)</option>
             </select>
           </Field>
-          <Field label="Type de maison / parcelle souhaité" required full>
-            {!form.productType && <div className="hint">Choisissez d’abord un produit pour voir les types disponibles.</div>}
-            {form.productType && typesLoading && <div className="loading"><div className="spinner" />Chargement des types…</div>}
-            {form.productType && typesError && <div className="alert error">{typesError}</div>}
-            {form.productType && !typesLoading && !typesError && parcelTypes.length === 0 && (
-              <div className="alert error">Aucun type disponible pour ce produit. Contactez nos services au numéro vert.</div>
-            )}
-            {parcelTypes.length > 0 && (
-              <div className="parcel-types" role="radiogroup" aria-label="Type de maison ou de parcelle">
-                {parcelTypes.map((t) => {
-                  const checked = chosenType === t.code;
-                  return (
-                    <button
-                      key={t.code}
-                      type="button"
-                      role="radio"
-                      aria-checked={checked}
-                      className={`parcel-type-card selectable${checked ? ' checked' : ''}`}
-                      onClick={() => { setChosenType(t.code); setError(''); }}
-                    >
-                      <span className="parcel-type-ico"><Icon name={t.icon || 'home'} size={24} /></span>
-                      <strong>{t.name}</strong>
-                      {t.description && <span className="parcel-type-desc">{t.description}</span>}
-                      <span className="parcel-type-check">
-                        {checked ? <><Icon name="check" size={13} /> Sélectionné</> : 'Choisir'}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </Field>
+          {form.productType && (
+            <div className="hint" style={{ gridColumn: '1 / -1', marginTop: 4 }}>
+              Le type de maison ou de parcelle souhaité sera sélectionné à l’étape suivante.
+            </div>
+          )}
           <Field label="Site" required>
             <select value={form.site} onChange={(e) => set('site')(e.target.value)} required>
               <option value="">Sélectionnez un site</option>

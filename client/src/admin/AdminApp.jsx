@@ -6,12 +6,14 @@ import Icon from '../components/icons.jsx';
 import ContentManager from './Content.jsx';
 import RequestsManager from './Requests.jsx';
 import PaymentsManager from './Payments.jsx';
+import ParcelTypesManager from './ParcelTypes.jsx';
 import SettingsManager from './Settings.jsx';
 
 const NAV = [
   { key: 'dashboard', label: 'Tableau de bord', icon: 'dashboard' },
   { key: 'requests', label: 'Demandes', icon: 'send' },
   { key: 'payments', label: 'Paiements', icon: 'credit-card' },
+  { key: 'parcel-types', label: 'Types de parcelles', icon: 'home' },
   { key: 'posts', label: 'Actualités', icon: 'newspaper' },
   { key: 'products', label: 'Produits', icon: 'building' },
   { key: 'projects', label: 'Projets', icon: 'hard-hat' },
@@ -27,6 +29,7 @@ const TITLES = {
   dashboard: 'Tableau de bord',
   requests: 'Demandes reçues',
   payments: 'Paiements et moyens de paiement',
+  'parcel-types': 'Types de parcelles et produits',
   posts: 'Actualités',
   products: 'Produits',
   projects: 'Projets',
@@ -155,6 +158,7 @@ export default function AdminApp() {
   const [auth, setAuth] = useState(getToken() ? 'checking' : 'out');
   const [user, setUser] = useState(null);
   const [section, setSection] = useState('dashboard');
+  const [productTypeFilter, setProductTypeFilter] = useState('');
   const [stats, setStats] = useState(null);
   useTitle('Administration');
 
@@ -217,7 +221,7 @@ export default function AdminApp() {
       </aside>
       <div className="admin-main">
         <header className="admin-top">
-          <h1>{TITLES[section]}</h1>
+          <h1>{TITLES[section]}{productTypeFilter && ` — Filtre : ${productTypeFilter}`}</h1>
           <div className="who">
             <span>{user?.name || 'Administrateur'} — {user?.email}</span>
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setSection('settings')}>Paramètres</button>
@@ -227,9 +231,10 @@ export default function AdminApp() {
           {section === 'dashboard' && <Dashboard onNavigate={setSection} />}
           {section === 'requests' && <RequestsManager onChanged={refreshStats} />}
           {section === 'payments' && <PaymentsManager />}
+          {section === 'parcel-types' && <ParcelTypesManager onGoToProducts={(type) => { setProductTypeFilter(type); setSection('products'); }} />}
           {section === 'settings' && <SettingsManager />}
           {['posts', 'products', 'projects', 'gallery', 'offers', 'pages', 'sites', 'dossiers'].includes(section) && (
-            <ContentManager key={section} resourceKey={section} />
+            <ContentManager key={section + productTypeFilter} resourceKey={section} productTypeFilter={productTypeFilter} onClearFilter={() => setProductTypeFilter('')} />
           )}
         </div>
       </div>

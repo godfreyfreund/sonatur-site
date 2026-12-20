@@ -9,10 +9,10 @@ async function main() {
   let inserted = 0;
   for (const t of DEFAULT_PARCEL_TYPES) {
     const { rowCount } = await pool.query(
-      `INSERT INTO parcel_types (code, product, name, description, icon, enabled, sort)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO parcel_types (code, product, name, description, price, icon, enabled, sort)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        ON CONFLICT (code) DO NOTHING`,
-      [t.code, t.product, t.name, t.description, t.icon, t.enabled, t.sort],
+      [t.code, t.product, t.name, t.description, t.price, t.icon, t.enabled, t.sort],
     );
     inserted += rowCount;
   }

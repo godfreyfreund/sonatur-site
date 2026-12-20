@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../api.js';
+import ImageInput from './ImageInput.jsx';
 import {
   PAYMENT_CATEGORY_ICONS, PAYMENT_CATEGORY_LABELS, PAYMENT_PROVIDER_LABELS, PAYMENT_STATUSES,
   PAYMENT_STATUS_CLASS, formatDate, formatMoney, paymentMethodBrand,
@@ -48,6 +49,8 @@ const EMPTY_PARCEL_TYPE = {
   code: '',
   name: '',
   description: '',
+  price: 0,
+  image_url: '',
   icon: 'home',
   enabled: true,
   sort: 10,
@@ -381,6 +384,8 @@ export default function PaymentsManager() {
       product: data.product,
       name: data.name.trim(),
       description: data.description,
+      price: Number(data.price) || 0,
+      image_url: data.image_url || '',
       icon: data.icon,
       enabled: Boolean(data.enabled),
       sort: Number(data.sort) || 0,
@@ -670,50 +675,6 @@ export default function PaymentsManager() {
             </div>
           </div>
 
-          <div className="panel">
-            <div className="panel-head">
-              <div>
-                <h2>Types de parcelles</h2>
-                <p>Types proposés au client après l’envoi de sa demande, avant le paiement. Ajoutez, modifiez, activez ou réordonnez les types par produit.</p>
-              </div>
-              <button type="button" className="btn btn-primary btn-sm" onClick={openNewParcelType}>
-                <Icon name="home" size={16} /> Ajouter un type
-              </button>
-            </div>
-            <div className="table-wrap">
-              <table className="data">
-                <thead>
-                  <tr><th>Ordre</th><th>Type de parcelle</th><th>Produit</th><th>État</th><th>Actions</th></tr>
-                </thead>
-                <tbody>
-                  {parcelTypes.map((t) => (
-                    <tr key={t.id}>
-                      <td>{t.sort}</td>
-                      <td>
-                        <div className="pay-method-admin">
-                          <span className="parcel-type-ico"><Icon name={t.icon || 'home'} size={18} /></span>
-                          <div>
-                            <div className="cell-strong">{t.name}</div>
-                            {t.description && <div className="cell-sub">{t.description}</div>}
-                          </div>
-                        </div>
-                      </td>
-                      <td>{t.product}</td>
-                      <td><span className={`badge ${t.enabled ? 'green' : 'grey'}`}>{t.enabled ? 'Activé' : 'Désactivé'}</span></td>
-                      <td className="actions">
-                        <button type="button" className="btn btn-outline btn-sm" onClick={() => openEditParcelType(t)}>Modifier</button>
-                        <button type="button" className="btn btn-outline btn-sm" onClick={() => toggleParcelType(t)}>{t.enabled ? 'Désactiver' : 'Activer'}</button>
-                        <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteParcelType(t)}>Supprimer</button>
-                      </td>
-                    </tr>
-                  ))}
-                  {parcelTypes.length === 0 && (
-                    <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--muted)', padding: 26 }}>Aucun type de parcelle. Ajoutez-en un.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
         </>
       )}
 
@@ -745,6 +706,9 @@ export default function PaymentsManager() {
               <div><dt>Statut de la demande</dt><dd>{selected.request_status}</dd></div>
               <div><dt>Produit</dt><dd>{selected.request_data?.productType || '—'}</dd></div>
               <div><dt>Type de parcelle</dt><dd>{selected.request_data?.parcelType || '—'}</dd></div>
+              {selected.request_data?.parcelTitle && (
+                <div><dt>Parcelle choisie</dt><dd>{selected.request_data.parcelTitle}</dd></div>
+              )}
               <div><dt>Site</dt><dd>{selected.request_data?.site || '—'}</dd></div>
               <div><dt>Adresse e-mail</dt><dd>{selected.request_data?.email || '—'}</dd></div>
               <div><dt>Téléphone</dt><dd>{selected.request_data?.phone || '—'}</dd></div>
@@ -850,6 +814,15 @@ export default function PaymentsManager() {
                 <div className="field full">
                   <label>Description affichée au client</label>
                   <textarea rows={3} value={parcelModal.data.description} onChange={(e) => updateParcelType('description', e.target.value)} placeholder="Ex. Parcelle viabilisée destinée à la construction d'un logement." />
+                </div>
+                <div className="field full">
+                  <label>Image du type de parcelle</label>
+                  <ImageInput value={parcelModal.data.image_url} onChange={(value) => updateParcelType('image_url', value)} hint="Image illustrative du type de parcelle (JPG, PNG, WebP)." />
+                </div>
+                <div className="field">
+                  <label>Frais de souscription pour ce type (F CFA)</label>
+                  <input type="number" step="1" min="0" value={parcelModal.data.price} onChange={(e) => updateParcelType('price', e.target.value)} />
+                  <div className="hint">Montant réglé par le client lors de la souscription pour ce type. Laissez 0 pour utiliser le montant par défaut des paramètres.</div>
                 </div>
                 <div className="field">
                   <label>Icône</label>

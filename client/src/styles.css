@@ -425,6 +425,8 @@ table.data td.actions button { margin-right: 6px; }
 .parcel-type-card { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; background: #fff; border: 1.5px solid #d7e2da; border-radius: 14px; padding: 20px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .parcel-type-card:hover { border-color: var(--green); box-shadow: 0 8px 24px rgba(20, 138, 72, 0.12); }
 .parcel-type-ico { width: 46px; height: 46px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: #eaf5ee; color: var(--green-dark); }
+.parcel-type-image { width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: #eef3ef; }
+.parcel-type-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .data .parcel-type-ico { width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0; }
 .parcel-type-card h3 { margin: 4px 0 0; font-size: 1.08rem; color: var(--green-deep); }
 .parcel-type-card p { margin: 0; font-size: 0.88rem; color: var(--muted); line-height: 1.5; flex: 1; }

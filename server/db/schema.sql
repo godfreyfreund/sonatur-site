@@ -161,12 +161,30 @@ CREATE TABLE IF NOT EXISTS parcel_types (
   product TEXT NOT NULL,
   name TEXT NOT NULL,
   description TEXT,
+  price NUMERIC(14, 2) NOT NULL DEFAULT 0,
+  image_url TEXT,
   icon TEXT NOT NULL DEFAULT 'home',
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   sort INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Ajout du champ price si la table existe déjà (migration rejouable)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'parcel_types' AND column_name = 'price') THEN
+    ALTER TABLE parcel_types ADD COLUMN price NUMERIC(14, 2) NOT NULL DEFAULT 0;
+  END IF;
+END $$ LANGUAGE plpgsql;
+
+-- Ajout du champ image_url si la table existe deja (migration rejouable)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'parcel_types' AND column_name = 'image_url') THEN
+    ALTER TABLE parcel_types ADD COLUMN image_url TEXT;
+  END IF;
+END $$ LANGUAGE plpgsql;
 
 -- Paiements rattaches aux demandes de souscription.
 CREATE TABLE IF NOT EXISTS payments (

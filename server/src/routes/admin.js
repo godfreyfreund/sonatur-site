@@ -248,6 +248,8 @@ createCrud({
     name: { type: 'string', required: true, max: 150 },
     code: { type: 'slug', from: 'name' },
     description: { type: 'text', max: 600 },
+    price: { type: 'num', required: false },
+    image_url: { type: 'url' },
     icon: { type: 'string', required: true, allowed: PARCEL_TYPE_ICONS },
     enabled: { type: 'bool', default: true },
     sort: { type: 'int' },

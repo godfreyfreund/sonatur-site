@@ -274,9 +274,40 @@ publicRouter.post('/services/subscription/parcel-type', asyncHandler(async (req,
   const productType = request.data?.productType || 'Parcelle';
   const type = await findParcelType(productType, parcelTypeCode);
   if (!type) throw new HttpError(400, "Ce type de parcelle n'est pas proposé pour ce produit.");
-  const data = { ...(request.data || {}), parcelType: type.name };
+  const data = { ...(request.data || {}), parcelType: type.name, parcelTypeCode: type.code, parcelPrice: Number(type.price || 0) };
   await query('UPDATE requests SET data = $1::jsonb, updated_at = now() WHERE id = $2', [JSON.stringify(data), request.id]);
-  res.json({ reference, parcelType: type.name, parcelTypeCode: type.code });
+  res.json({ reference, parcelType: type.name, parcelTypeCode: type.code, price: Number(type.price || 0) });
+}));
+
+// Enregistre la parcelle (produit) choisie apres le type, avant le paiement.
+publicRouter.post('/services/subscription/parcel', asyncHandler(async (req, res) => {
+  const reference = str(req.body.reference, 'Référence de la demande', { min: 4, max: 40 });
+  const productId = Number(req.body.productId);
+  if (!Number.isInteger(productId) || productId <= 0) throw new HttpError(400, 'Produit invalide.');
+  const { rows: requestRows } = await query(
+    "SELECT id, data FROM requests WHERE upper(reference) = upper($1) AND type = 'souscription'",
+    [reference],
+  );
+  const request = requestRows[0];
+  if (!request) throw new HttpError(404, 'Demande de souscription introuvable.');
+  const { rows: productRows } = await query('SELECT * FROM products WHERE id = $1 AND published = TRUE', [productId]);
+  const product = productRows[0];
+  if (!product) throw new HttpError(404, 'Parcelle introuvable.');
+  // Prix numerique : on tente de lire le champ price (texte libre) comme nombre.
+  let productPrice = 0;
+  const priceText = String(product.price || '').replace(/[^0-9.,]/g, '').replace(',', '.');
+  if (priceText) {
+    const n = Number(priceText);
+    if (Number.isFinite(n) && n > 0) productPrice = n;
+  }
+  const data = {
+    ...(request.data || {}),
+    parcelId: product.id,
+    parcelTitle: product.title,
+    parcelPrice: productPrice > 0 ? productPrice : Number(request.data?.parcelPrice || 0),
+  };
+  await query('UPDATE requests SET data = $1::jsonb, updated_at = now() WHERE id = $2', [JSON.stringify(data), request.id]);
+  res.json({ reference, parcelId: product.id, parcelTitle: product.title, price: data.parcelPrice });
 }));
 
 // ------------------------- Paiement de la souscription -------------------------

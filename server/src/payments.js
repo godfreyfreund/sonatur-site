@@ -236,6 +236,9 @@ export async function publicPayment(payment, settingsOverride) {
       status: request.status,
       productType: data.productType || '',
       parcelType: data.parcelType || '',
+      parcelPrice: Number(data.parcelPrice || 0),
+      parcelTitle: data.parcelTitle || '',
+      parcelId: data.parcelId || null,
       site: data.site || '',
       site_name: siteName || data.site || '',
       lastName: data.lastName || '',
@@ -264,7 +267,8 @@ export async function createSubscriptionPayment({ requestReference, methodCode }
   const request = requestRows[0];
   if (!request) throw new HttpError(404, 'Demande de souscription introuvable.');
   const settings = await getPaymentSettings();
-  const amount = computeDepositAmount(settings);
+  const parcelPrice = Number(request.data?.parcelPrice || 0);
+  const amount = (parcelPrice > 0) ? parcelPrice : computeDepositAmount(settings);
   const { rows: methodRows } = await query('SELECT * FROM payment_methods WHERE code = $1', [methodCode]);
   const method = methodRows[0];
   if (!method || !method.enabled) throw new HttpError(400, "Ce moyen de paiement n'est pas disponible.");

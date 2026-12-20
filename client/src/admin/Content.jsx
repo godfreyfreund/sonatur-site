@@ -263,7 +263,7 @@ function renderCell(col, row) {
   return value === null || value === undefined || value === '' ? '—' : String(value);
 }
 
-export default function ContentManager({ resourceKey }) {
+export default function ContentManager({ resourceKey, productTypeFilter, onClearFilter }) {
   const res = RESOURCES[resourceKey];
   const [rows, setRows] = useState([]);
   const [sites, setSites] = useState([]);
@@ -293,17 +293,26 @@ export default function ContentManager({ resourceKey }) {
     }
   }
 
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [resourceKey]);
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [resourceKey, productTypeFilter]);
 
   const filtered = useMemo(() => {
+    let result = rows;
+    if (productTypeFilter && resourceKey === 'products') {
+      result = result.filter((r) => r.type === productTypeFilter);
+    }
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((r) => res.columns.some((c) => String(r[c.key] ?? '').toLowerCase().includes(q)) || String(r.title || r.dossier_number || '').toLowerCase().includes(q));
-  }, [rows, search, res.columns]);
+    if (q) {
+      result = result.filter((r) => res.columns.some((c) => String(r[c.key] ?? '').toLowerCase().includes(q)) || String(r.title || r.dossier_number || '').toLowerCase().includes(q));
+    }
+    return result;
+  }, [rows, search, res.columns, productTypeFilter, resourceKey]);
 
   function openCreate() {
     const values = {};
     for (const f of res.fields) values[f.name] = toInput(f, null, sites);
+    if (productTypeFilter && resourceKey === 'products') {
+      values.type = productTypeFilter;
+    }
     setFormError('');
     setEditing({ record: null, values });
   }
@@ -369,6 +378,9 @@ export default function ContentManager({ resourceKey }) {
         {error && <div className="alert error" style={{ marginBottom: 14 }}>{error}</div>}
         <div className="toolbar">
           <input type="search" placeholder="Rechercher…" value={search} onChange={(e) => setSearch(e.target.value)} />
+          {productTypeFilter && resourceKey === 'products' && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => onClearFilter && onClearFilter()}>Effacer le filtre</button>
+          )}
           <span className="cell-sub">{filtered.length} élément(s)</span>
           <button type="button" className="btn btn-outline btn-sm" onClick={load}>Rafraîchir</button>
         </div>
