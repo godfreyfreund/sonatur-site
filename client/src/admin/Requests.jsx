@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../api.js';
-import { REQUEST_TYPE_LABELS, formatDate } from '../components/ui.jsx';
+import { PAYMENT_STATUS_CLASS, REQUEST_TYPE_LABELS, formatDate, formatMoney } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 
 const DATA_LABELS = {
@@ -195,6 +195,24 @@ export default function RequestsManager({ focusType, onChanged }) {
               <button type="button" className="modal-close" onClick={() => setSelected(null)} aria-label="Fermer"><Icon name="x" size={20} /></button>
             </div>
             {notice && <div className="alert success">{notice}</div>}
+            {selected.payment && (
+              <div className="request-payment-box">
+                <h3 style={{ fontSize: '1rem' }}>Paiement de la souscription</h3>
+                <dl className="detail-list">
+                  <div><dt>Référence</dt><dd>{selected.payment.reference}</dd></div>
+                  <div><dt>Statut</dt><dd><span className={`badge ${PAYMENT_STATUS_CLASS[selected.payment.status] || 'grey'}`}>{selected.payment.status}</span></dd></div>
+                  <div><dt>Montant</dt><dd>{formatMoney(selected.payment.amount, selected.payment.currency === 'XOF' ? 'F CFA' : selected.payment.currency)}</dd></div>
+                  <div><dt>Moyen de paiement</dt><dd>{selected.payment.method_name}</dd></div>
+                  {selected.payment.payer_reference && <div><dt>Référence déclarée</dt><dd>{selected.payment.payer_reference}</dd></div>}
+                  {selected.payment.paid_at && <div><dt>Payé le</dt><dd>{formatDate(selected.payment.paid_at, true)}</dd></div>}
+                  {selected.payment.proof_url && (
+                    <div><dt>Preuve de paiement</dt><dd><a href={selected.payment.proof_url} target="_blank" rel="noreferrer">Ouvrir la preuve <Icon name="external-link" size={14} /></a></dd></div>
+                  )}
+                  {selected.payment.admin_note && <div className="full"><dt>Note interne</dt><dd>{selected.payment.admin_note}</dd></div>}
+                </dl>
+                <p className="cell-sub" style={{ marginTop: -6 }}>Le détail et le traitement du paiement sont disponibles dans la rubrique « Paiements ».</p>
+              </div>
+            )}
             <h3 style={{ fontSize: '1rem' }}>Contenu de la demande</h3>
             <dl className="detail-list">
               {Object.entries(selected.data || {}).filter(([k, v]) => v !== null && v !== '' && v !== undefined && !(k === 'found' && v === false)).map(([k, v]) => {

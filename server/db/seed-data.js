@@ -1,6 +1,10 @@
 // Contenu de reference du site SONATUR (releve du 19/12/2026).
 // Les champs image/pdf contiennent un nom de fichier present dans server/seed-assets/images.
 
+import { DEFAULT_PAYMENT_SETTINGS, DEFAULT_PAYMENT_METHODS } from '../src/payment-defaults.js';
+
+export const paymentMethods = DEFAULT_PAYMENT_METHODS;
+
 export const settings = {
   site: {
     name: 'SONATUR',
@@ -83,6 +87,7 @@ export const settings = {
     { value: '500', label: 'Titres fonciers remis à Silmiougou et Ziniaré' },
     { value: 'ISO 9001', label: 'Certifiée en mars 2026' },
   ],
+  payments: DEFAULT_PAYMENT_SETTINGS,
 };
 
 export const pages = [

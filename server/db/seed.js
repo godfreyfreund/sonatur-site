@@ -5,7 +5,7 @@ import { assertDatabaseConfig } from '../src/config.js';
 import { pool, withTransaction } from '../src/db.js';
 import { ensureAdminUser } from '../src/auth.js';
 import { saveSeedAsset } from '../src/media.js';
-import { settings, pages, sites, products, projects, gallery, offers, dossiers } from './seed-data.js';
+import { settings, pages, sites, products, projects, gallery, offers, dossiers, paymentMethods } from './seed-data.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -61,10 +61,29 @@ async function main() {
 
   await withTransaction(async (client) => {
     for (const [key, value] of Object.entries(resolvedSettings)) {
+      if (key === 'payments') {
+        // Ne pas ecraser les identifiants de paiement deja configures dans l'admin.
+        await client.query(
+          "INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::jsonb, now()) ON CONFLICT (key) DO NOTHING",
+          [key, JSON.stringify(value)],
+        );
+      } else {
+        await client.query(
+          `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [key, JSON.stringify(value)],
+        );
+      }
+    }
+
+    for (const m of paymentMethods) {
       await client.query(
-        `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
-         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-        [key, JSON.stringify(value)],
+        `INSERT INTO payment_methods (code, name, category, provider, description, instructions,
+           account_label, account_number, payment_link, enabled, sort)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         ON CONFLICT (code) DO NOTHING`,
+        [m.code, m.name, m.category, m.provider, m.description, m.instructions,
+          m.account_label, m.account_number, m.payment_link, m.enabled, m.sort],
       );
     }
 
@@ -150,6 +169,7 @@ async function main() {
   console.log('Seed termine :');
   console.log(`  - ${resolvedPages.length} pages, ${resolvedPosts.length} actualites, ${resolvedProducts.length} produits`);
   console.log(`  - ${resolvedProjects.length} projets, ${resolvedGallery.length} photos, ${resolvedOffers.length} offre(s), ${dossiers.length} dossiers d'exemple`);
+  console.log(`  - ${paymentMethods.length} moyens de paiement par defaut (sans ecrasement des reglages admin)`);
   console.log(`  - ${assetCache.size} fichiers images/documents traites`);
 }
 

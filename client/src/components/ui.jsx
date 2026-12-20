@@ -92,6 +92,46 @@ export const OFFER_LABELS = {
   'cahier-charge': 'Cahiers de charges',
 };
 
+export const PAYMENT_STATUSES = ['En attente', 'À confirmer', 'Payé', 'Échoué', 'Remboursé', 'Annulé'];
+
+export const PAYMENT_STATUS_CLASS = {
+  'En attente': 'blue',
+  'À confirmer': 'gold',
+  'Payé': 'green',
+  'Échoué': 'red',
+  'Remboursé': 'grey',
+  'Annulé': 'grey',
+};
+
+export const PAYMENT_CATEGORY_LABELS = {
+  card: 'Carte bancaire',
+  paypal: 'PayPal',
+  mobile_money: 'Mobile Money',
+  transfer: 'Virement bancaire',
+  cash: 'Espèces',
+  other: 'Autre',
+};
+
+export const PAYMENT_CATEGORY_ICONS = {
+  card: 'credit-card',
+  paypal: 'wallet',
+  mobile_money: 'smartphone',
+  transfer: 'landmark',
+  cash: 'banknote',
+  other: 'wallet',
+};
+
+export const PAYMENT_PROVIDER_LABELS = {
+  manual: 'Validation manuelle par l’admin',
+  link: 'Lien de paiement externe',
+  stripe: 'Stripe Checkout (carte en ligne)',
+  paypal: 'PayPal Checkout (en ligne)',
+};
+
+export function formatMoney(value, currencyLabel = 'F CFA') {
+  return `${Number(value || 0).toLocaleString('fr-FR')} ${currencyLabel}`;
+}
+
 export const REQUEST_TYPE_LABELS = {
   contact: 'Contact',
   souscription: 'Souscription',

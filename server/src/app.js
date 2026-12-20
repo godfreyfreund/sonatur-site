@@ -8,6 +8,7 @@ import { publicRouter } from './routes/public.js';
 import { adminRouter } from './routes/admin.js';
 import { ensureAdminUser } from './auth.js';
 import { query } from './db.js';
+import { handleStripeWebhook } from './payments.js';
 
 export function createApp() {
   const app = express();
@@ -15,6 +16,19 @@ export function createApp() {
   app.set('trust proxy', 1);
 
   app.use(cors({ origin: config.isProduction ? true : [config.clientOrigin, 'http://localhost:5173', 'http://127.0.0.1:5173'], credentials: false }));
+
+  // Webhook Stripe : le corps brut est necessaire pour verifier la signature.
+  // Cette route doit etre declaree avant express.json().
+  app.post('/api/payments/webhook/stripe', express.raw({ type: 'application/json', limit: '1mb' }), async (req, res) => {
+    try {
+      await handleStripeWebhook(req.body, req.headers['stripe-signature']);
+      res.json({ received: true });
+    } catch (err) {
+      console.error('[paiement] webhook Stripe refuse :', err.message);
+      res.status(err.status || 400).json({ error: err.message || 'Webhook invalide.' });
+    }
+  });
+
   app.use(express.json({ limit: '2mb' }));
 
   app.use('/uploads', express.static(UPLOADS_DIR, { maxAge: '7d', fallthrough: true }));

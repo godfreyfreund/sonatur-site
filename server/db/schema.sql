@@ -136,6 +136,49 @@ CREATE TABLE IF NOT EXISTS requests (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Moyens de paiement configurables depuis l'administration.
+CREATE TABLE IF NOT EXISTS payment_methods (
+  id SERIAL PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('card', 'paypal', 'mobile_money', 'transfer', 'cash', 'other')),
+  provider TEXT NOT NULL DEFAULT 'manual' CHECK (provider IN ('manual', 'link', 'stripe', 'paypal')),
+  description TEXT,
+  instructions TEXT,
+  account_label TEXT,
+  account_number TEXT,
+  payment_link TEXT,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Paiements rattaches aux demandes de souscription.
+CREATE TABLE IF NOT EXISTS payments (
+  id SERIAL PRIMARY KEY,
+  reference TEXT UNIQUE NOT NULL,
+  request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  method_id INTEGER REFERENCES payment_methods(id) ON DELETE SET NULL,
+  method_code TEXT NOT NULL,
+  method_name TEXT NOT NULL,
+  provider TEXT NOT NULL DEFAULT 'manual',
+  amount NUMERIC(14, 2) NOT NULL CHECK (amount > 0),
+  currency TEXT NOT NULL DEFAULT 'XOF',
+  status TEXT NOT NULL DEFAULT 'En attente'
+    CHECK (status IN ('En attente', 'À confirmer', 'Payé', 'Échoué', 'Remboursé', 'Annulé')),
+  payer_reference TEXT,
+  payer_phone TEXT,
+  proof_url TEXT,
+  provider_ref TEXT,
+  checkout_url TEXT,
+  details JSONB NOT NULL DEFAULT '{}'::jsonb,
+  admin_note TEXT,
+  paid_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS idx_products_type ON products (type);
 CREATE INDEX IF NOT EXISTS idx_projects_type ON projects (type);
 CREATE INDEX IF NOT EXISTS idx_posts_published_at ON posts (published_at DESC);
@@ -143,3 +186,6 @@ CREATE INDEX IF NOT EXISTS idx_gallery_category ON gallery_items (category);
 CREATE INDEX IF NOT EXISTS idx_offers_type ON offers (type);
 CREATE INDEX IF NOT EXISTS idx_requests_type ON requests (type, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_dossiers_identity ON dossiers (identity_number);
+CREATE INDEX IF NOT EXISTS idx_payments_request ON payments (request_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payments_status ON payments (status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payment_methods_order ON payment_methods (sort, id);

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { adminApi, api, getToken, setToken } from '../api.js';
-import { REQUEST_TYPE_LABELS, formatDate, useTitle } from '../components/ui.jsx';
+import { REQUEST_TYPE_LABELS, formatDate, formatMoney, useTitle } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 import ContentManager from './Content.jsx';
 import RequestsManager from './Requests.jsx';
+import PaymentsManager from './Payments.jsx';
 import SettingsManager from './Settings.jsx';
 
 const NAV = [
   { key: 'dashboard', label: 'Tableau de bord', icon: 'dashboard' },
   { key: 'requests', label: 'Demandes', icon: 'send' },
+  { key: 'payments', label: 'Paiements', icon: 'credit-card' },
   { key: 'posts', label: 'Actualités', icon: 'newspaper' },
   { key: 'products', label: 'Produits', icon: 'building' },
   { key: 'projects', label: 'Projets', icon: 'hard-hat' },
@@ -24,6 +26,7 @@ const NAV = [
 const TITLES = {
   dashboard: 'Tableau de bord',
   requests: 'Demandes reçues',
+  payments: 'Paiements et moyens de paiement',
   posts: 'Actualités',
   products: 'Produits',
   projects: 'Projets',
@@ -107,6 +110,8 @@ function Dashboard({ onNavigate }) {
         <div className="stat-card"><span>Projets</span><strong>{c.projects}</strong><small>réalisations et projets</small></div>
         <div className="stat-card"><span>Photos</span><strong>{c.gallery}</strong><small>dans la galerie</small></div>
         <div className="stat-card"><span>Offres</span><strong>{c.offers}</strong><small>appels d’offres et stages</small></div>
+        <div className="stat-card"><span>Paiements à vérifier</span><strong>{c.payments_pending || 0}</strong><small>en attente ou à confirmer</small></div>
+        <div className="stat-card"><span>Paiements encaissés</span><strong>{c.payments_paid || 0}</strong><small>{formatMoney(c.payments_total || 0)} encaissés</small></div>
         <div className="stat-card"><span>Dossiers clients</span><strong>{c.dossiers}</strong><small>consultables en ligne</small></div>
         <div className="stat-card"><span>Demandes traitées</span><strong>{c.requests - c.requests_new}</strong><small>hors statut « Nouvelle »</small></div>
       </div>
@@ -187,6 +192,7 @@ export default function AdminApp() {
   if (auth === 'out') return <Login onLogin={(u) => { setUser(u); setAuth('in'); }} />;
 
   const newCount = stats?.counts?.requests_new || 0;
+  const pendingPayments = stats?.counts?.payments_pending || 0;
 
   return (
     <div className="admin-shell">
@@ -200,6 +206,7 @@ export default function AdminApp() {
             <button key={n.key} type="button" className={section === n.key ? 'active' : ''} onClick={() => setSection(n.key)}>
               <span className="admin-nav-ico" aria-hidden="true"><Icon name={n.icon} size={18} /></span> {n.label}
               {n.key === 'requests' && newCount > 0 && <span className="nav-count">{newCount}</span>}
+              {n.key === 'payments' && pendingPayments > 0 && <span className="nav-count">{pendingPayments}</span>}
             </button>
           ))}
         </nav>
@@ -219,6 +226,7 @@ export default function AdminApp() {
         <div className="admin-content">
           {section === 'dashboard' && <Dashboard onNavigate={setSection} />}
           {section === 'requests' && <RequestsManager onChanged={refreshStats} />}
+          {section === 'payments' && <PaymentsManager />}
           {section === 'settings' && <SettingsManager />}
           {['posts', 'products', 'projects', 'gallery', 'offers', 'pages', 'sites', 'dossiers'].includes(section) && (
             <ContentManager key={section} resourceKey={section} />

@@ -7,8 +7,9 @@ import Projects from './pages/Projects.jsx';
 import { NewsDetail, NewsList } from './pages/News.jsx';
 import Gallery from './pages/Gallery.jsx';
 import {
-  BalanceRequest, ParcelIdentification, ProvisionalCertificate, Reclamations, Subscription, TitleTracking,
+  BalanceRequest, ParcelIdentification, ProvisionalCertificate, Reclamations, TitleTracking,
 } from './pages/Services.jsx';
+import Subscription from './pages/Subscription.jsx';
 import Offers from './pages/Offers.jsx';
 import Contact from './pages/Contact.jsx';
 import AdminApp from './admin/AdminApp.jsx';

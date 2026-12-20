@@ -6,6 +6,10 @@ import { hashPassword, requireAdmin, signToken, verifyPassword } from '../auth.j
 import { str, optional, email, oneOf, boolean, int, ensureSlug, slugify } from '../validate.js';
 import { saveBuffer } from '../media.js';
 import { publicDossier } from '../requests.js';
+import {
+  maskPaymentSettings, sanitizePaymentSettings, listAdminPayments, getAdminPayment, updateAdminPayment,
+  syncAdminPayment, PAYMENT_STATUSES, PAYMENT_CATEGORIES, PAYMENT_PROVIDERS,
+} from '../payments.js';
 
 export const adminRouter = Router();
 
@@ -49,7 +53,10 @@ adminRouter.get('/stats', asyncHandler(async (_req, res) => {
       (SELECT COUNT(*)::int FROM offers) AS offers,
       (SELECT COUNT(*)::int FROM dossiers) AS dossiers,
       (SELECT COUNT(*)::int FROM requests) AS requests,
-      (SELECT COUNT(*)::int FROM requests WHERE status = 'Nouvelle') AS requests_new`),
+      (SELECT COUNT(*)::int FROM requests WHERE status = 'Nouvelle') AS requests_new,
+      (SELECT COUNT(*)::int FROM payments WHERE status IN ('En attente', 'À confirmer')) AS payments_pending,
+      (SELECT COUNT(*)::int FROM payments WHERE status = 'Payé') AS payments_paid,
+      (SELECT COALESCE(SUM(amount), 0)::float FROM payments WHERE status = 'Payé') AS payments_total`),
     query('SELECT id, reference, type, status, created_at, data FROM requests ORDER BY created_at DESC LIMIT 8'),
     query('SELECT type, COUNT(*)::int AS total FROM requests GROUP BY type ORDER BY total DESC'),
   ]);
@@ -58,23 +65,31 @@ adminRouter.get('/stats', asyncHandler(async (_req, res) => {
 
 // ------------------------- Parametres -------------------------
 
-const SETTING_KEYS = ['site', 'home', 'contact', 'socials', 'hero', 'stats'];
+const SETTING_KEYS = ['site', 'home', 'contact', 'socials', 'hero', 'stats', 'payments'];
 
 adminRouter.get('/settings', asyncHandler(async (_req, res) => {
   const { rows } = await query('SELECT key, value, updated_at FROM settings ORDER BY key');
-  res.json(rows);
+  res.json(rows.map((row) => (
+    row.key === 'payments' ? { ...row, value: maskPaymentSettings(row.value) } : row
+  )));
 }));
 
 adminRouter.put('/settings/:key', asyncHandler(async (req, res) => {
   const key = oneOf(req.params.key, 'Clé', SETTING_KEYS);
-  const value = req.body.value;
-  if (value === null || typeof value !== 'object') throw new HttpError(400, 'La valeur doit être un objet JSON.');
+  let value = req.body.value;
+  if (key === 'payments') {
+    const { rows: existingRows } = await query("SELECT value FROM settings WHERE key = 'payments'");
+    value = sanitizePaymentSettings(value, existingRows[0]?.value);
+  } else if (value === null || typeof value !== 'object') {
+    throw new HttpError(400, 'La valeur doit être un objet JSON.');
+  }
   const { rows } = await query(
     `INSERT INTO settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now() RETURNING key, value, updated_at`,
     [key, JSON.stringify(value)],
   );
-  res.json(rows[0]);
+  const row = rows[0];
+  res.json(key === 'payments' ? { ...row, value: maskPaymentSettings(row.value) } : row);
 }));
 
 // ------------------------- CRUD generique -------------------------
@@ -209,6 +224,23 @@ function createCrud(resource) {
 }
 
 createCrud({
+  name: 'payment-methods', table: 'payment_methods', order: 'sort, id',
+  fields: {
+    name: { type: 'string', required: true, max: 100 },
+    code: { type: 'slug', from: 'name' },
+    category: { type: 'string', required: true, allowed: PAYMENT_CATEGORIES },
+    provider: { type: 'string', required: true, allowed: PAYMENT_PROVIDERS },
+    description: { type: 'text', max: 500 },
+    instructions: { type: 'text', max: 4000 },
+    account_label: { type: 'string', max: 120 },
+    account_number: { type: 'string', max: 300 },
+    payment_link: { type: 'url', max: 500 },
+    enabled: { type: 'bool', default: true },
+    sort: { type: 'int' },
+  },
+});
+
+createCrud({
   name: 'posts', table: 'posts', order: 'published_at DESC, id DESC',
   fields: {
     title: { type: 'string', required: true, max: 200 },
@@ -338,10 +370,17 @@ adminRouter.get('/requests', asyncHandler(async (req, res) => {
   const sql = `SELECT id, reference, type, status, response, created_at, updated_at, data FROM requests
                ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC LIMIT 300`;
   const { rows } = await query(sql, params);
-  if (type === 'titre' || type === 'solde') {
-    return res.json(rows.map((r) => ({ ...r, data: { ...r.data } })));
+  const ids = rows.map((r) => r.id);
+  const paymentsByRequest = new Map();
+  if (ids.length > 0) {
+    const { rows: pays } = await query(
+      `SELECT DISTINCT ON (request_id) * FROM payments WHERE request_id = ANY($1::int[])
+       ORDER BY request_id, created_at DESC, id DESC`,
+      [ids],
+    );
+    for (const pay of pays) paymentsByRequest.set(pay.request_id, { ...pay, amount: Number(pay.amount) });
   }
-  res.json(rows);
+  res.json(rows.map((r) => ({ ...r, data: { ...r.data }, payment: paymentsByRequest.get(r.id) || null })));
 }));
 
 adminRouter.get('/requests/:id', asyncHandler(async (req, res) => {
@@ -366,6 +405,31 @@ adminRouter.delete('/requests/:id', asyncHandler(async (req, res) => {
   const { rowCount } = await query('DELETE FROM requests WHERE id = $1', [req.params.id]);
   if (!rowCount) throw new HttpError(404, 'Demande introuvable.');
   res.json({ message: 'Demande supprimée.' });
+}));
+
+// ------------------------- Paiements des souscriptions -------------------------
+
+adminRouter.get('/payments', asyncHandler(async (req, res) => {
+  const status = optional(req.query.status, 'Statut', { max: 30 });
+  if (status && !PAYMENT_STATUSES.includes(status)) throw new HttpError(400, 'Statut de paiement invalide.');
+  const q = optional(req.query.q, 'Recherche', { max: 80 });
+  res.json(await listAdminPayments({ status, q }));
+}));
+
+adminRouter.get('/payments/:id', asyncHandler(async (req, res) => {
+  const payment = await getAdminPayment(req.params.id);
+  if (!payment) throw new HttpError(404, 'Paiement introuvable.');
+  res.json(payment);
+}));
+
+adminRouter.put('/payments/:id', asyncHandler(async (req, res) => {
+  const status = oneOf(req.body.status, 'Statut du paiement', PAYMENT_STATUSES);
+  const adminNote = optional(req.body.adminNote, 'Note interne', { max: 2000 });
+  res.json(await updateAdminPayment(req.params.id, { status, adminNote }));
+}));
+
+adminRouter.post('/payments/:id/sync', asyncHandler(async (req, res) => {
+  res.json(await syncAdminPayment(req.params.id));
 }));
 
 // ------------------------- Televersement (Cloudinary ou local) -------------------------

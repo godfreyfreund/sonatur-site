@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { api, useFetch } from '../api.js';
 import { PageHero, useTitle, formatDate } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 
-function ServiceShell({ eyebrow, title, subtitle, crumb, children }) {
+export function ServiceShell({ eyebrow, title, subtitle, crumb, children }) {
   return (
     <>
       <PageHero eyebrow={eyebrow} title={title} subtitle={subtitle} crumbs={[{ label: 'Services en ligne' }, { label: crumb }]} />
@@ -15,7 +15,7 @@ function ServiceShell({ eyebrow, title, subtitle, crumb, children }) {
   );
 }
 
-function Field({ label, required, children, full, hint }) {
+export function Field({ label, required, children, full, hint }) {
   return (
     <div className={`field${full ? ' full' : ''}`}>
       <label>
@@ -28,7 +28,7 @@ function Field({ label, required, children, full, hint }) {
   );
 }
 
-function SiteSelect({ value, onChange, required = true }) {
+export function SiteSelect({ value, onChange, required = true }) {
   const { data: sites } = useFetch('/api/sites');
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} required={required}>
@@ -466,128 +466,6 @@ export function Reclamations() {
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer la réclamation'}</button>
         </div>
       </form>
-    </ServiceShell>
-  );
-}
-
-export function Subscription() {
-  useTitle('Souscrire à un produit');
-  const { settings } = useOutletContext();
-  const [params] = useSearchParams();
-  const prefillProduct = { parcelles: 'Parcelle', 'plateaux-residentiels': 'Plateau résidentiel', 'plateaux-bureaux': 'Plateau de bureau' }[params.get('produit')] || '';
-  const prefillSite = params.get('site') || '';
-  const [form, setForm] = useState({
-    productType: prefillProduct, site: prefillSite, lastName: '', firstName: '',
-    identityType: 'CNIB', identityNumber: '', phone: '', email: '', message: '',
-  });
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
-  const { data: sites } = useFetch('/api/sites');
-
-  async function onSubmit(e) {
-    e.preventDefault();
-    setError('');
-    setResult(null);
-    setBusy(true);
-    try {
-      const data = await api('/api/services/subscription', { method: 'POST', body: form });
-      setResult(data);
-      setForm({ productType: '', site: '', lastName: '', firstName: '', identityType: 'CNIB', identityNumber: '', phone: '', email: '', message: '' });
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <ServiceShell
-      eyebrow="Service en ligne"
-      title="Souscrire à un produit"
-      subtitle="Parcelle viabilisée, plateau résidentiel, plateau de bureau ou villa : déposez votre demande de souscription. Un conseiller vous accompagne jusqu’à la prise en charge en agence."
-      crumb="Souscription"
-    >
-      <div className="panel" style={{ background: '#fff', borderRadius: 14, border: '1px solid #e5ede7', padding: '24px 26px', marginBottom: 22 }}>
-        <h3 style={{ marginBottom: 8 }}>Procédure de souscription</h3>
-        <ol className="steps" style={{ marginTop: 6 }}>
-          <li><span className="step-dot">1</span><span><span className="step-label">Remplir le formulaire de demande en ligne ci-dessous</span></span></li>
-          <li><span className="step-dot">2</span><span><span className="step-label">Choisir le produit et le site souhaités</span></span></li>
-          <li><span className="step-dot">3</span><span><span className="step-label">S’identifier (personne physique ou morale)</span></span></li>
-          <li><span className="step-dot">4</span><span><span className="step-label">Recevoir votre référence de demande et la quittance</span></span></li>
-          <li><span className="step-dot">5</span><span><span className="step-label">Prise en charge du dossier en agence</span></span></li>
-        </ol>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
-          <Link className="btn btn-primary btn-sm" to="/parcelles-viabilisees">Voir les produits disponibles</Link>
-          <Link className="btn btn-outline btn-sm" to="/contact">Contacter un conseiller</Link>
-        </div>
-        <p style={{ color: 'var(--muted)', fontSize: '0.85rem', margin: '12px 0 0' }}>
-          Votre demande est enregistrée auprès de nos services. Un conseiller vous contacte pour finaliser votre dossier.
-        </p>
-      </div>
-
-      <form className="form-card" onSubmit={onSubmit}>
-        {error && <div className="alert error">{error}</div>}
-        <ResultAlert result={result} />
-        <h3>Demande de souscription</h3>
-        <p className="form-intro">Les champs marqués d’un astérisque sont obligatoires.</p>
-        <div className="form-grid">
-          <Field label="Produit souhaité" required>
-            <select value={form.productType} onChange={(e) => set('productType')(e.target.value)} required>
-              <option value="">Sélectionnez un produit</option>
-              <option>Parcelle</option>
-              <option>Plateau résidentiel</option>
-              <option>Plateau de bureau</option>
-              <option>Villa (Résidences DAFRA)</option>
-            </select>
-          </Field>
-          <Field label="Site" required>
-            <select value={form.site} onChange={(e) => set('site')(e.target.value)} required>
-              <option value="">Sélectionnez un site</option>
-              {(sites || []).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
-              <option value="DAFRA">Résidences DAFRA — Bindougousso, Bobo-Dioulasso</option>
-            </select>
-          </Field>
-          <Field label="Nom" required>
-            <input type="text" value={form.lastName} onChange={(e) => set('lastName')(e.target.value)} required />
-          </Field>
-          <Field label="Prénom(s)" required>
-            <input type="text" value={form.firstName} onChange={(e) => set('firstName')(e.target.value)} required />
-          </Field>
-          <Field label="Type de pièce d’identité" required>
-            <select value={form.identityType} onChange={(e) => set('identityType')(e.target.value)} required>
-              <option>CNIB</option>
-              <option>Passeport</option>
-              <option>NIF</option>
-            </select>
-          </Field>
-          <Field label="Numéro de pièce d’identité" required>
-            <input type="text" value={form.identityNumber} onChange={(e) => set('identityNumber')(e.target.value)} required />
-          </Field>
-          <Field label="Téléphone" required>
-            <input type="tel" value={form.phone} onChange={(e) => set('phone')(e.target.value)} required />
-          </Field>
-          <Field label="Adresse e-mail" required>
-            <input type="email" value={form.email} onChange={(e) => set('email')(e.target.value)} required />
-          </Field>
-          <Field label="Message (facultatif)" full>
-            <textarea value={form.message} onChange={(e) => set('message')(e.target.value)} rows={3} maxLength={1500} placeholder="Précisez votre besoin (superficie, nombre de parcelles, etc.)" />
-          </Field>
-        </div>
-        <div className="form-actions">
-          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer ma demande de souscription'}</button>
-        </div>
-      </form>
-
-      <div className="callout">
-        <h3>Besoin d’aide ?</h3>
-        <p>
-          Numéro vert : <strong>{settings.contact?.tollFree || '80 00 13 84'}</strong> ·
-          Services commerciaux : <a href={`https://wa.me/${(settings.contact?.whatsapp || '22670702740').replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer">{settings.contact?.phoneCommercial || '+226 70 70 27 40'}</a> ·
-          <Link to="/contact"> Nous écrire</Link>
-        </p>
-      </div>
     </ServiceShell>
   );
 }

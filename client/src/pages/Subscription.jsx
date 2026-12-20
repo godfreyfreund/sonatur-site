@@ -1,0 +1,726 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
+import { api } from '../api.js';
+import {
+  PAYMENT_CATEGORY_ICONS, PAYMENT_STATUS_CLASS, formatDate, useTitle,
+} from '../components/ui.jsx';
+import Icon from '../components/icons.jsx';
+import { Field, ServiceShell } from './Services.jsx';
+
+const STEPS = ['Votre demande', 'Paiement', 'Confirmation'];
+
+const EMPTY_FORM = {
+  productType: '', site: '', lastName: '', firstName: '',
+  identityType: 'CNIB', identityNumber: '', phone: '', email: '', message: '',
+};
+
+function Stepper({ current }) {
+  return (
+    <ol className="pay-stepper" aria-label="Étapes de la souscription">
+      {STEPS.map((label, index) => (
+        <li key={label} className={index < current ? 'done' : index === current ? 'active' : ''}>
+          <span className="step-dot">{index < current ? <Icon name="check" size={13} /> : index + 1}</span>
+          <span className="step-label">{label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function MethodIcon({ category, size = 22 }) {
+  return <Icon name={PAYMENT_CATEGORY_ICONS[category] || 'wallet'} size={size} />;
+}
+
+function Receipt({ payment }) {
+  const payer = `${payment.request?.firstName || ''} ${payment.request?.lastName || ''}`.trim();
+  return (
+    <div className="receipt">
+      <div className="receipt-head">
+        <div className="receipt-brand">
+          <strong>SONATUR</strong>
+          <span>Société Nationale d’Aménagement des Terrains Urbains</span>
+        </div>
+        <div className="receipt-title">
+          <span>Reçu de paiement</span>
+          <strong>{payment.reference}</strong>
+        </div>
+      </div>
+      <div className="alert success">
+        <strong>Paiement confirmé</strong>
+        {payment.confirmation_message}
+      </div>
+      <div className="dossier-grid">
+        <div><span>Référence du paiement</span><strong>{payment.reference}</strong></div>
+        <div><span>Référence de la demande</span><strong>{payment.request?.reference}</strong></div>
+        <div><span>Date de paiement</span><strong>{formatDate(payment.paid_at, true)}</strong></div>
+        <div><span>Montant réglé</span><strong>{payment.amount_formatted}</strong></div>
+        <div><span>Moyen de paiement</span><strong>{payment.method_name}</strong></div>
+        <div><span>Payeur</span><strong>{payer || '—'}</strong></div>
+        <div><span>Produit</span><strong>{payment.request?.productType}</strong></div>
+        <div><span>Site</span><strong>{payment.request?.site_name || payment.request?.site}</strong></div>
+        {payment.payer_reference && (
+          <div><span>Référence de transaction</span><strong>{payment.payer_reference}</strong></div>
+        )}
+        {payment.details?.charged_amount && (
+          <div>
+            <span>Montant débité</span>
+            <strong>{Number(payment.details.charged_amount).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} {payment.details.charged_currency || 'EUR'}</strong>
+          </div>
+        )}
+      </div>
+      <p className="receipt-note">
+        Ce reçu atteste du règlement des frais de souscription. Conservez-le avec votre référence de demande.
+        Un conseiller vous contactera pour la suite de la procédure.
+      </p>
+      <div className="form-actions no-print">
+        <button type="button" className="btn btn-primary" onClick={() => window.print()}>
+          <Icon name="printer" size={16} /> Imprimer le reçu
+        </button>
+        <Link className="btn btn-outline" to="/contact">Contacter un conseiller</Link>
+      </div>
+    </div>
+  );
+}
+
+function PaymentDetails({ payment }) {
+  const m = payment.method || {};
+  const isManual = !['stripe', 'paypal'].includes(payment.provider);
+  const showInstructions = isManual && payment.status !== 'À confirmer';
+  return (
+    <div className="pay-instructions">
+      {showInstructions && m.instructions && (
+        <div className="pay-instruction-block">
+          <h3>Comment payer ?</h3>
+          <p className="pre-line">{m.instructions}</p>
+        </div>
+      )}
+      {showInstructions && m.account_number && (
+        <div className="pay-account">
+          <span>{m.account_label || 'Coordonnées de paiement'}</span>
+          <strong>{m.account_number}</strong>
+        </div>
+      )}
+      {showInstructions && (
+        <div className="pay-ref-box">
+          <Icon name="file-text" size={18} />
+          <div>
+            <span>Référence à rappeler dans votre paiement</span>
+            <strong>{payment.reference}</strong>
+          </div>
+        </div>
+      )}
+      {payment.provider === 'paypal' && payment.details?.charged_amount && (
+        <div className="pay-conversion">
+          Montant débité par PayPal : <strong>{Number(payment.details.charged_amount).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} {payment.details.charged_currency || 'EUR'}</strong>
+          {payment.details.eur_rate ? ` (taux appliqué : 1 EUR = ${Number(payment.details.eur_rate).toLocaleString('fr-FR')} F CFA)` : ''}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PaymentPanel({ reference, retour, annule }) {
+  const [payment, setPayment] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [payerReference, setPayerReference] = useState('');
+  const [payerPhone, setPayerPhone] = useState('');
+  const [proofFile, setProofFile] = useState(null);
+  const confirmStarted = useRef(false);
+
+  const load = useCallback(async () => {
+    setLoadError('');
+    try {
+      const data = await api(`/api/payments/${reference}`);
+      setPayment(data);
+    } catch (err) {
+      setLoadError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [reference]);
+
+  useEffect(() => {
+    confirmStarted.current = false;
+    setLoading(true);
+    setPayment(null);
+    setActionError('');
+    setNotice('');
+    load();
+  }, [load]);
+
+  const confirm = useCallback(async () => {
+    setConfirming(true);
+    setActionError('');
+    try {
+      const updated = await api(`/api/payments/${reference}/confirm`, { method: 'POST' });
+      setPayment(updated);
+      setNotice('Paiement confirmé. Votre reçu est disponible ci-dessous.');
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setConfirming(false);
+    }
+  }, [reference]);
+
+  useEffect(() => {
+    if (!payment || !retour || annule || confirmStarted.current) return;
+    if (['stripe', 'paypal'].includes(payment.provider) && !['Payé', 'Remboursé'].includes(payment.status)) {
+      confirmStarted.current = true;
+      confirm();
+    }
+  }, [payment, retour, annule, confirm]);
+
+  async function launchCheckout() {
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const updated = await api(`/api/payments/${reference}/checkout`, { method: 'POST' });
+      setPayment(updated);
+      if (updated.checkout_url) {
+        if (updated.provider === 'link') {
+          setNotice('Lien de paiement prêt. Cliquez sur « Ouvrir le lien de paiement » ci-dessous pour régler, puis déclarez votre paiement.');
+        } else {
+          window.location.assign(updated.checkout_url);
+          return;
+        }
+      }
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function declare(e) {
+    e.preventDefault();
+    if (!payerReference.trim()) {
+      setActionError('Indiquez la référence de transaction ou le numéro de reçu.');
+      return;
+    }
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const fd = new FormData();
+      fd.append('payerReference', payerReference.trim());
+      if (payerPhone.trim()) fd.append('payerPhone', payerPhone.trim());
+      if (proofFile) fd.append('proof', proofFile);
+      const updated = await api(`/api/payments/${reference}/declare`, { method: 'POST', body: fd });
+      setPayment(updated);
+      setPayerReference('');
+      setPayerPhone('');
+      setProofFile(null);
+      setNotice('Votre paiement a été déclaré. Nos services le vérifient avant validation définitive.');
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) {
+    return <div className="loading"><div className="spinner" />Chargement du paiement…</div>;
+  }
+  if (loadError || !payment) {
+    return (
+      <div className="form-card">
+        <div className="alert error">{loadError || 'Paiement introuvable.'}</div>
+        <Link to="/services/souscription" className="btn btn-primary">Retour à la souscription</Link>
+      </div>
+    );
+  }
+
+  const isOnline = ['stripe', 'paypal'].includes(payment.provider);
+  const canRetry = ['En attente', 'Échoué'].includes(payment.status);
+  const isManual = !isOnline;
+  const currentStep = payment.status === 'Payé' ? 2 : 1;
+  const payerName = `${payment.request?.firstName || ''} ${payment.request?.lastName || ''}`.trim();
+
+  return (
+    <>
+      <Stepper current={currentStep} />
+      <div className="form-card pay-shell">
+        <div className="pay-head">
+          <div>
+            <span className="eyebrow">Paiement de la souscription</span>
+            <h2>{payment.method_name}</h2>
+          </div>
+          <span className={`badge ${PAYMENT_STATUS_CLASS[payment.status] || 'grey'}`}>{payment.status}</span>
+        </div>
+
+        <div className="pay-recap compact">
+          <div><span>Référence du paiement</span><strong>{payment.reference}</strong></div>
+          <div><span>Référence de la demande</span><strong>{payment.request?.reference}</strong></div>
+          <div><span>Demandeur</span><strong>{payerName || '—'}</strong></div>
+          <div><span>Produit et site</span><strong>{payment.request?.productType} — {payment.request?.site_name || payment.request?.site}</strong></div>
+          <div className="pay-recap-amount"><span>{payment.deposit_label}</span><strong>{payment.amount_formatted}</strong></div>
+        </div>
+
+        {confirming && (
+          <div className="alert info">
+            <Icon name="refresh" size={16} /> Vérification de votre paiement auprès du fournisseur…
+          </div>
+        )}
+
+        {payment.status === 'Payé' && <Receipt payment={payment} />}
+
+        {payment.status !== 'Payé' && (
+          <>
+            {annule && payment.status === 'En attente' && (
+              <div className="alert info">
+                <strong>Paiement interrompu</strong>
+                Vous avez quitté la page de paiement sans valider. Aucun montant n’a été débité. Vous pouvez réessayer ci-dessous.
+              </div>
+            )}
+            {payment.status === 'À confirmer' && (
+              <div className="alert info">
+                <strong>Paiement en cours de vérification</strong>
+                Votre déclaration a bien été reçue. Nos services vérifient le règlement avant de valider définitivement votre paiement.
+                {payment.payer_reference && <div><span className="ref">Référence déclarée : {payment.payer_reference}</span></div>}
+              </div>
+            )}
+            {payment.status === 'Échoué' && (
+              <div className="alert error">
+                <strong>Paiement échoué</strong>
+                Le paiement n’a pas abouti. Vous pouvez réessayer ou choisir un autre moyen de paiement.
+              </div>
+            )}
+            {['Remboursé', 'Annulé'].includes(payment.status) && (
+              <div className="alert info">
+                <strong>{payment.status === 'Remboursé' ? 'Paiement remboursé' : 'Paiement annulé'}</strong>
+                {payment.status === 'Remboursé'
+                  ? 'Ce paiement a fait l’objet d’un remboursement. Contactez nos services pour toute question.'
+                  : 'Ce paiement a été annulé. Contactez nos services ou déposez une nouvelle demande.'}
+              </div>
+            )}
+            {notice && <div className="alert success">{notice}</div>}
+            {actionError && (
+              <div className="alert error">
+                <strong>Action impossible</strong>
+                {actionError}
+                {isOnline && canRetry && (
+                  <div style={{ marginTop: 10 }}>
+                    <button type="button" className="btn btn-outline btn-sm" onClick={launchCheckout} disabled={busy}>
+                      Réessayer le paiement
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isOnline && payment.status !== 'Remboursé' && payment.status !== 'Annulé' && (
+              <>
+                <PaymentDetails payment={payment} />
+                {canRetry && (
+                  <div className="form-actions">
+                    <button type="button" className="btn btn-primary" onClick={launchCheckout} disabled={busy || confirming}>
+                      <Icon name="lock" size={16} />
+                      {busy ? 'Redirection…' : payment.provider_ref ? 'Réessayer le paiement' : `Payer ${payment.amount_formatted}`}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+
+            {isManual && payment.status === 'À confirmer' && (
+              <>
+                <PaymentDetails payment={payment} />
+                {payment.proof_url && (
+                  <p className="pay-proof-link">
+                    <a href={payment.proof_url} target="_blank" rel="noreferrer">
+                      Voir la preuve de paiement envoyée <Icon name="external-link" size={14} />
+                    </a>
+                  </p>
+                )}
+                <div className="form-actions">
+                  <button type="button" className="btn btn-outline" onClick={() => { setActionError(''); load(); }} disabled={busy}>
+                    <Icon name="refresh" size={15} /> Actualiser le statut
+                  </button>
+                </div>
+              </>
+            )}
+
+            {isManual && canRetry && (
+              <>
+                <PaymentDetails payment={payment} />
+                {payment.provider === 'link' && (
+                  <div className="form-actions" style={{ marginTop: 0, marginBottom: 18 }}>
+                    {payment.checkout_url ? (
+                      <a className="btn btn-primary" href={payment.checkout_url} target="_blank" rel="noreferrer">
+                        <Icon name="external-link" size={16} /> Ouvrir le lien de paiement
+                      </a>
+                    ) : (
+                      <button type="button" className="btn btn-primary" onClick={launchCheckout} disabled={busy}>
+                        <Icon name="external-link" size={16} /> {busy ? 'Préparation…' : 'Préparer le lien de paiement'}
+                      </button>
+                    )}
+                  </div>
+                )}
+                <form className="pay-declare" onSubmit={declare}>
+                  <h3>Déclarer mon paiement</h3>
+                  <p>
+                    Après votre règlement, renseignez la référence de transaction ou le numéro de reçu.
+                    Nos services vérifient l’opération avant de confirmer votre paiement.
+                  </p>
+                  <div className="form-grid">
+                    <Field label="Référence de transaction / n° de reçu" required>
+                      <input
+                        type="text"
+                        value={payerReference}
+                        onChange={(e) => setPayerReference(e.target.value)}
+                        placeholder="Ex. OM-2026-123456"
+                        required
+                      />
+                    </Field>
+                    <Field label="Téléphone utilisé pour le paiement">
+                      <input
+                        type="tel"
+                        value={payerPhone}
+                        onChange={(e) => setPayerPhone(e.target.value)}
+                        placeholder="+226 ..."
+                      />
+                    </Field>
+                    <Field label="Preuve de paiement (facultatif)" full hint="Capture d’écran ou reçu au format JPG, PNG, WebP ou PDF (5 Mo maximum).">
+                      <input
+                        className="file-input"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,application/pdf"
+                        onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                      />
+                    </Field>
+                  </div>
+                  <div className="form-actions">
+                    <button type="submit" className="btn btn-primary" disabled={busy}>
+                      {busy ? 'Envoi…' : 'J’ai payé — envoyer pour vérification'}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </>
+        )}
+
+        <div className="pay-help no-print">
+          Besoin d’aide ? <Link to="/contact">Contactez un conseiller</Link> ou appelez le numéro vert.
+          <div style={{ marginTop: 10 }}>
+            <Link to="/services/souscription" className="btn btn-outline btn-sm">
+              <Icon name="arrow-left" size={15} /> Nouvelle demande
+            </Link>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default function Subscription() {
+  const { settings } = useOutletContext();
+  const [params, setParams] = useSearchParams();
+  const paymentRef = params.get('paiement');
+  const retour = params.get('retour') === '1';
+  const annule = params.get('annule') === '1';
+  const prefillProduct = { parcelles: 'Parcelle', 'plateaux-residentiels': 'Plateau résidentiel', 'plateaux-bureaux': 'Plateau de bureau' }[params.get('produit')] || '';
+  const prefillSite = params.get('site') || '';
+  useTitle(paymentRef ? 'Paiement de la souscription' : 'Souscrire à un produit');
+
+  const [form, setForm] = useState({ ...EMPTY_FORM, productType: prefillProduct, site: prefillSite });
+  const [sites, setSites] = useState([]);
+  const [requestInfo, setRequestInfo] = useState(null);
+  const [options, setOptions] = useState(null);
+  const [optionsError, setOptionsError] = useState('');
+  const [selectedMethod, setSelectedMethod] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+
+  useEffect(() => {
+    api('/api/sites').then(setSites).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (paymentRef) return;
+    setOptionsError('');
+    api('/api/payments/options')
+      .then((data) => {
+        setOptions(data);
+        const firstAvailable = (data.methods || []).find((m) => m.available);
+        setSelectedMethod((current) => current || firstAvailable?.code || '');
+      })
+      .catch((err) => setOptionsError(err.message));
+  }, [paymentRef]);
+
+  function siteLabel(code) {
+    return sites.find((s) => s.code === code)?.name
+      || (code === 'DAFRA' ? 'Résidences DAFRA — Bindougousso, Bobo-Dioulasso' : code);
+  }
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const data = await api('/api/services/subscription', { method: 'POST', body: form });
+      setRequestInfo({
+        reference: data.reference,
+        productType: form.productType,
+        siteLabel: siteLabel(form.site),
+        fullName: `${form.firstName} ${form.lastName}`.trim(),
+        email: form.email,
+        amount: data.amount,
+        amountFormatted: data.amount_formatted,
+        depositLabel: data.deposit_label,
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startPayment() {
+    if (!requestInfo) return;
+    if (!selectedMethod) {
+      setError('Choisissez un moyen de paiement.');
+      return;
+    }
+    setError('');
+    setBusy(true);
+    try {
+      const payment = await api('/api/payments', {
+        method: 'POST',
+        body: { requestReference: requestInfo.reference, methodCode: selectedMethod },
+      });
+      if (['stripe', 'paypal'].includes(payment.provider)) {
+        const ready = await api(`/api/payments/${payment.reference}/checkout`, { method: 'POST' });
+        if (ready.checkout_url) {
+          window.location.assign(ready.checkout_url);
+          return;
+        }
+      }
+      setParams({ paiement: payment.reference });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (paymentRef) {
+    return (
+      <ServiceShell
+        eyebrow="Service en ligne"
+        title="Paiement de la souscription"
+        subtitle="Réglez les frais de souscription par carte bancaire, PayPal, Mobile Money, virement ou espèces. Votre reçu est disponible dès validation du paiement."
+        crumb="Paiement de la souscription"
+      >
+        <PaymentPanel reference={paymentRef} retour={retour} annule={annule} />
+      </ServiceShell>
+    );
+  }
+
+  if (requestInfo) {
+    const methods = options?.methods || [];
+    const selected = methods.find((m) => m.code === selectedMethod);
+    return (
+      <ServiceShell
+        eyebrow="Service en ligne"
+        title="Souscrire à un produit"
+        subtitle="Votre demande est enregistrée. Choisissez maintenant votre moyen de paiement pour régler les frais de souscription."
+        crumb="Souscription"
+      >
+        <Stepper current={1} />
+        <div className="form-card pay-shell">
+          <div className="pay-head">
+            <div>
+              <span className="eyebrow">Étape 2 sur 3</span>
+              <h2>Choisissez votre moyen de paiement</h2>
+            </div>
+            <span className="badge blue">Demande enregistrée</span>
+          </div>
+          <div className="pay-recap">
+            <div><span>Référence de la demande</span><strong>{requestInfo.reference}</strong></div>
+            <div><span>Demandeur</span><strong>{requestInfo.fullName}</strong></div>
+            <div><span>Produit</span><strong>{requestInfo.productType}</strong></div>
+            <div><span>Site</span><strong>{requestInfo.siteLabel}</strong></div>
+            <div className="pay-recap-amount">
+              <span>{requestInfo.depositLabel}</span>
+              <strong>{requestInfo.amountFormatted}</strong>
+            </div>
+          </div>
+          {options?.depositNote && <p className="pay-note">{options.depositNote}</p>}
+          {optionsError && <div className="alert error">{optionsError}</div>}
+          {error && <div className="alert error">{error}</div>}
+          {!options && !optionsError && <div className="loading"><div className="spinner" />Chargement des moyens de paiement…</div>}
+          {options && methods.length === 0 && (
+            <div className="alert error">
+              Aucun moyen de paiement n’est disponible pour le moment. Contactez nos services au numéro vert.
+            </div>
+          )}
+          {methods.length > 0 && (
+            <div className="pay-methods" role="radiogroup" aria-label="Moyens de paiement">
+              {methods.map((m) => {
+                const checked = selectedMethod === m.code;
+                return (
+                  <button
+                    key={m.code}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    className={`pay-method${checked ? ' checked' : ''}${!m.available ? ' disabled' : ''}`}
+                    disabled={!m.available}
+                    onClick={() => { setSelectedMethod(m.code); setError(''); }}
+                  >
+                    <span className={`pay-method-ico cat-${m.category}`}><MethodIcon category={m.category} /></span>
+                    <span className="pay-method-body">
+                      <strong>{m.name}</strong>
+                      {m.description && <span>{m.description}</span>}
+                      {!m.available && <em className="pay-unavailable">Indisponible pour le moment</em>}
+                    </span>
+                    <span className="pay-method-radio" aria-hidden="true">{checked && <Icon name="check" size={14} />}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {selected && selected.instructions && (
+            <div className="pay-selected-note">
+              <Icon name="shield-check" size={18} />
+              <span>{selected.instructions}</span>
+            </div>
+          )}
+          <div className="pay-security">
+            <Icon name="shield-check" size={18} />
+            <span>
+              Paiement sécurisé. Aucune donnée de carte n’est enregistrée sur ce site : les paiements en ligne
+              sont traités par Stripe et PayPal. Les paiements Mobile Money, virement et espèces sont vérifiés par nos services.
+            </span>
+          </div>
+          <div className="form-actions">
+            <button type="button" className="btn btn-primary" onClick={startPayment} disabled={busy || !selectedMethod}>
+              <Icon name="lock" size={16} />
+              {busy ? 'Préparation du paiement…' : `Payer ${requestInfo.amountFormatted}`}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => { setRequestInfo(null); setError(''); }}
+              disabled={busy}
+            >
+              Modifier ma demande
+            </button>
+          </div>
+        </div>
+        <div className="callout">
+          <h3>Besoin d’aide ?</h3>
+          <p>
+            Numéro vert : <strong>{settings.contact?.tollFree || '80 00 13 84'}</strong> ·
+            Services commerciaux : <a href={`https://wa.me/${(settings.contact?.whatsapp || '22670702740').replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer">{settings.contact?.phoneCommercial || '+226 70 70 27 40'}</a> ·
+            <Link to="/contact"> Nous écrire</Link>
+          </p>
+        </div>
+      </ServiceShell>
+    );
+  }
+
+  return (
+    <ServiceShell
+      eyebrow="Service en ligne"
+      title="Souscrire à un produit"
+      subtitle="Parcelle viabilisée, plateau résidentiel, plateau de bureau ou villa : déposez votre demande et réglez les frais de souscription en ligne. Un conseiller vous accompagne jusqu’à la prise en charge en agence."
+      crumb="Souscription"
+    >
+      <Stepper current={0} />
+      <div className="panel" style={{ background: '#fff', borderRadius: 14, border: '1px solid #e5ede7', padding: '24px 26px', marginBottom: 22 }}>
+        <h3 style={{ marginBottom: 8 }}>Procédure de souscription</h3>
+        <ol className="steps" style={{ marginTop: 6 }}>
+          <li><span className="step-dot">1</span><span><span className="step-label">Remplir et valider le formulaire de demande en ligne</span></span></li>
+          <li><span className="step-dot">2</span><span><span className="step-label">Régler les frais de souscription : carte bancaire, PayPal, Mobile Money, virement ou espèces</span></span></li>
+          <li><span className="step-dot">3</span><span><span className="step-label">Recevoir votre reçu de paiement et la confirmation de prise en charge</span></span></li>
+          <li><span className="step-dot">4</span><span><span className="step-label">Poursuivre la constitution du dossier avec votre conseiller</span></span></li>
+        </ol>
+        {options && (
+          <div className="pay-intro-amount">
+            <Icon name="credit-card" size={18} />
+            <span>
+              {options.depositLabel} à régler après validation de la demande : <strong>{options.amountFormatted}</strong>.
+            </span>
+          </div>
+        )}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
+          <Link className="btn btn-primary btn-sm" to="/parcelles-viabilisees">Voir les produits disponibles</Link>
+          <Link className="btn btn-outline btn-sm" to="/contact">Contacter un conseiller</Link>
+        </div>
+      </div>
+
+      <form className="form-card" onSubmit={onSubmit}>
+        {error && <div className="alert error">{error}</div>}
+        <h3>Demande de souscription</h3>
+        <p className="form-intro">Les champs marqués d’un astérisque sont obligatoires. Vous choisirez votre moyen de paiement à l’étape suivante.</p>
+        <div className="form-grid">
+          <Field label="Produit souhaité" required>
+            <select value={form.productType} onChange={(e) => set('productType')(e.target.value)} required>
+              <option value="">Sélectionnez un produit</option>
+              <option>Parcelle</option>
+              <option>Plateau résidentiel</option>
+              <option>Plateau de bureau</option>
+              <option>Villa (Résidences DAFRA)</option>
+            </select>
+          </Field>
+          <Field label="Site" required>
+            <select value={form.site} onChange={(e) => set('site')(e.target.value)} required>
+              <option value="">Sélectionnez un site</option>
+              {(sites || []).map((s) => <option key={s.code} value={s.code}>{s.name}</option>)}
+              <option value="DAFRA">Résidences DAFRA — Bindougousso, Bobo-Dioulasso</option>
+            </select>
+          </Field>
+          <Field label="Nom" required>
+            <input type="text" value={form.lastName} onChange={(e) => set('lastName')(e.target.value)} required />
+          </Field>
+          <Field label="Prénom(s)" required>
+            <input type="text" value={form.firstName} onChange={(e) => set('firstName')(e.target.value)} required />
+          </Field>
+          <Field label="Type de pièce d’identité" required>
+            <select value={form.identityType} onChange={(e) => set('identityType')(e.target.value)} required>
+              <option>CNIB</option>
+              <option>Passeport</option>
+              <option>NIF</option>
+            </select>
+          </Field>
+          <Field label="Numéro de pièce d’identité" required>
+            <input type="text" value={form.identityNumber} onChange={(e) => set('identityNumber')(e.target.value)} required />
+          </Field>
+          <Field label="Téléphone" required>
+            <input type="tel" value={form.phone} onChange={(e) => set('phone')(e.target.value)} required />
+          </Field>
+          <Field label="Adresse e-mail" required>
+            <input type="email" value={form.email} onChange={(e) => set('email')(e.target.value)} required />
+          </Field>
+          <Field label="Message (facultatif)" full>
+            <textarea value={form.message} onChange={(e) => set('message')(e.target.value)} rows={3} maxLength={1500} placeholder="Précisez votre besoin (superficie, nombre de parcelles, etc.)" />
+          </Field>
+        </div>
+        <div className="form-actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Enregistrement…' : 'Continuer vers le paiement'}
+          </button>
+        </div>
+      </form>
+
+      <div className="callout">
+        <h3>Besoin d’aide ?</h3>
+        <p>
+          Numéro vert : <strong>{settings.contact?.tollFree || '80 00 13 84'}</strong> ·
+          Services commerciaux : <a href={`https://wa.me/${(settings.contact?.whatsapp || '22670702740').replace(/[^0-9]/g, '')}`} target="_blank" rel="noreferrer">{settings.contact?.phoneCommercial || '+226 70 70 27 40'}</a> ·
+          <Link to="/contact"> Nous écrire</Link>
+        </p>
+      </div>
+    </ServiceShell>
+  );
+}

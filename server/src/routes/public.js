@@ -6,6 +6,10 @@ import { str, optional, email, phone, oneOf } from '../validate.js';
 import { createRequest, findDossier, publicDossier } from '../requests.js';
 import { saveBuffer } from '../media.js';
 import { cloudinaryEnabled } from '../config.js';
+import {
+  getPublicPaymentOptions, createSubscriptionPayment, startPaymentCheckout, getPublicPayment,
+  confirmOnlinePayment, declareManualPayment, publicPayment, getPaymentSettings, computeDepositAmount, formatAmount,
+} from '../payments.js';
 
 export const publicRouter = Router();
 
@@ -18,7 +22,7 @@ publicRouter.get('/health', asyncHandler(async (_req, res) => {
 }));
 
 publicRouter.get('/settings', asyncHandler(async (_req, res) => {
-  const { rows } = await query('SELECT key, value FROM settings');
+  const { rows } = await query("SELECT key, value FROM settings WHERE key <> 'payments'");
   const data = {};
   for (const row of rows) data[row.key] = row.value;
   res.json(data);
@@ -233,9 +237,60 @@ publicRouter.post('/services/subscription', asyncHandler(async (req, res) => {
     email: email(req.body.email, 'Adresse e-mail'),
     message: optional(req.body.message, 'Message', { max: 1500 }),
   };
+  const settings = await getPaymentSettings();
+  const amount = computeDepositAmount(settings);
   const created = await createRequest('souscription', 'SOU', data);
   res.status(201).json({
     reference: created.reference,
-    message: "Votre demande de souscription a bien été enregistrée. Un conseiller vous contactera pour la suite de la procédure.",
+    message: "Votre demande de souscription a bien été enregistrée. Vous pouvez maintenant régler les frais de souscription en ligne.",
+    amount,
+    amount_formatted: formatAmount(amount, settings),
+    deposit_label: settings.depositLabel,
+    currency: settings.currency,
+    currency_label: settings.currencyLabel,
   });
+}));
+
+// ------------------------- Paiement de la souscription -------------------------
+
+publicRouter.get('/payments/options', asyncHandler(async (_req, res) => {
+  res.json(await getPublicPaymentOptions());
+}));
+
+publicRouter.post('/payments', asyncHandler(async (req, res) => {
+  const requestReference = str(req.body.requestReference, 'Référence de la demande', { min: 4, max: 40 });
+  const methodCode = str(req.body.methodCode, 'Moyen de paiement', { min: 1, max: 80 });
+  const payment = await createSubscriptionPayment({ requestReference, methodCode });
+  res.status(201).json(payment);
+}));
+
+publicRouter.get('/payments/:reference', asyncHandler(async (req, res) => {
+  res.json(await getPublicPayment(req.params.reference));
+}));
+
+publicRouter.post('/payments/:reference/checkout', asyncHandler(async (req, res) => {
+  res.json(await startPaymentCheckout(req.params.reference, req));
+}));
+
+publicRouter.post('/payments/:reference/confirm', asyncHandler(async (req, res) => {
+  const result = await confirmOnlinePayment(req.params.reference);
+  res.json(await publicPayment(result.payment));
+}));
+
+publicRouter.post('/payments/:reference/declare', upload.single('proof'), asyncHandler(async (req, res) => {
+  const payerReference = str(req.body.payerReference, 'Référence de transaction ou de reçu', { min: 2, max: 120 });
+  const payerPhone = phone(req.body.payerPhone, 'Téléphone', { required: false });
+  let proofUrl = null;
+  if (req.file) {
+    const file = req.file;
+    if (!imageOrPdf.includes(file.mimetype) && !/\.(jpe?g|png|webp|pdf)$/i.test(file.originalname || '')) {
+      throw new HttpError(400, 'La preuve de paiement doit être une image (JPG, PNG, WebP) ou un PDF.');
+    }
+    proofUrl = await saveBuffer(file.buffer, file.originalname || 'preuve-paiement', {
+      resourceType: file.mimetype === 'application/pdf' ? 'raw' : 'image',
+      subdir: 'documents',
+    });
+  }
+  const payment = await declareManualPayment(req.params.reference, { payerReference, payerPhone, proofUrl });
+  res.json(payment);
 }));
