@@ -121,6 +121,18 @@ export const PAYMENT_CATEGORY_ICONS = {
   other: 'wallet',
 };
 
+// Couleur de marque affichée pour chaque moyen de paiement (classe CSS brand-…).
+export function paymentMethodBrand(method = {}) {
+  const key = `${method.code || ''} ${method.name || ''}`.toLowerCase();
+  if (/orange/.test(key)) return 'orange';
+  if (/moov/.test(key)) return 'moov';
+  if (/paypal/.test(key)) return 'paypal';
+  if (/carte|visa|mastercard|stripe/.test(key)) return 'card';
+  if (/virement|banque|bank/.test(key)) return 'transfer';
+  if (/espece|espèces|agence|cash/.test(key)) return 'cash';
+  return method.category || 'other';
+}
+
 export const PAYMENT_PROVIDER_LABELS = {
   manual: 'Validation manuelle par l’admin',
   link: 'Lien de paiement externe',

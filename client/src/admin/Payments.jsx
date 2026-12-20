@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../api.js';
 import {
   PAYMENT_CATEGORY_ICONS, PAYMENT_CATEGORY_LABELS, PAYMENT_PROVIDER_LABELS, PAYMENT_STATUSES,
-  PAYMENT_STATUS_CLASS, formatDate, formatMoney,
+  PAYMENT_STATUS_CLASS, formatDate, formatMoney, paymentMethodBrand,
 } from '../components/ui.jsx';
 import Icon from '../components/icons.jsx';
 
@@ -633,7 +633,7 @@ export default function PaymentsManager() {
                         <td>{m.sort}</td>
                         <td>
                           <div className="pay-method-admin">
-                            <span className={`pay-method-ico cat-${m.category}`}><Icon name={PAYMENT_CATEGORY_ICONS[m.category] || 'wallet'} size={18} /></span>
+                            <span className={`pay-method-ico brand-${paymentMethodBrand(m)}`}><Icon name={PAYMENT_CATEGORY_ICONS[m.category] || 'wallet'} size={18} /></span>
                             <div>
                               <div className="cell-strong">{m.name}</div>
                               {m.description && <div className="cell-sub">{m.description}</div>}

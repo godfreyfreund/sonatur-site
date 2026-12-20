@@ -429,9 +429,14 @@ table.data td.actions button { margin-right: 6px; }
 .parcel-type-card h3 { margin: 4px 0 0; font-size: 1.08rem; color: var(--green-deep); }
 .parcel-type-card p { margin: 0; font-size: 0.88rem; color: var(--muted); line-height: 1.5; flex: 1; }
 .parcel-type-card .btn { margin-top: 8px; }
+button.parcel-type-card { font: inherit; color: var(--ink); text-align: left; cursor: pointer; width: 100%; }
+.parcel-type-card strong { margin-top: 4px; font-size: 1.04rem; color: var(--green-deep); }
+.parcel-type-card .parcel-type-desc { font-size: 0.87rem; color: var(--muted); line-height: 1.5; flex: 1; }
+.parcel-type-card .parcel-type-check { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; font-weight: 700; color: var(--green-dark); margin-top: 4px; }
+.parcel-type-card.checked { border-color: var(--green); background: #f1f9f3; box-shadow: 0 0 0 2px rgba(20, 138, 72, 0.12); }
 .pay-note { color: var(--muted); font-size: 0.9rem; margin: -4px 0 18px; }
 .pay-methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0; }
-.pay-method { display: flex; align-items: flex-start; gap: 12px; text-align: left; padding: 15px 16px; background: #fff; border: 1.5px solid #d7e2da; border-radius: 12px; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; font: inherit; color: var(--ink); width: 100%; }
+.pay-method { display: flex; align-items: flex-start; gap: 12px; text-align: left; padding: 15px 16px; background: #fff; border: 1.5px solid #d7e2da; border-left: 4px solid #d7e2da; border-radius: 12px; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; font: inherit; color: var(--ink); width: 100%; }
 .pay-method:hover:not(:disabled) { border-color: var(--green); box-shadow: 0 6px 18px rgba(20, 138, 72, 0.12); }
 .pay-method.checked { border-color: var(--green); background: #f1f9f3; box-shadow: 0 0 0 2px rgba(20, 138, 72, 0.12); }
 .pay-method.disabled, .pay-method:disabled { opacity: 0.6; cursor: not-allowed; background: #f7f8f7; }
@@ -441,6 +446,24 @@ table.data td.actions button { margin-right: 6px; }
 .pay-method-ico.cat-mobile_money { background: #fdf2e2; color: #a15c05; }
 .pay-method-ico.cat-transfer { background: #eaf5ee; color: var(--green-dark); }
 .pay-method-ico.cat-cash { background: #f4eefb; color: #5b2a86; }
+.pay-method-ico.brand-orange { background: #fff0e2; color: #f26a00; }
+.pay-method-ico.brand-moov { background: #e6f1fb; color: #0a5fae; }
+.pay-method-ico.brand-paypal { background: #e9f1fb; color: #003087; }
+.pay-method-ico.brand-card { background: #e8eafc; color: #1a1f71; }
+.pay-method-ico.brand-transfer { background: #eaf5ee; color: var(--green-dark); }
+.pay-method-ico.brand-cash { background: #f4eefb; color: #5b2a86; }
+.pay-method.brand-orange { border-left-color: #f26a00; }
+.pay-method.brand-moov { border-left-color: #0a5fae; }
+.pay-method.brand-paypal { border-left-color: #003087; }
+.pay-method.brand-card { border-left-color: #1a1f71; }
+.pay-method.brand-transfer { border-left-color: var(--green); }
+.pay-method.brand-cash { border-left-color: #5b2a86; }
+.pay-method.brand-orange.checked { border-left-color: #f26a00; }
+.pay-method.brand-moov.checked { border-left-color: #0a5fae; }
+.pay-method.brand-paypal.checked { border-left-color: #003087; }
+.pay-method.brand-card.checked { border-left-color: #1a1f71; }
+.pay-method.brand-transfer.checked { border-left-color: var(--green); }
+.pay-method.brand-cash.checked { border-left-color: #5b2a86; }
 .pay-method-body { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .pay-method-body strong { font-size: 0.97rem; color: var(--green-deep); }
 .pay-method-body span { font-size: 0.83rem; color: var(--muted); line-height: 1.4; }
