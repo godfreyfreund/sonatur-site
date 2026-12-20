@@ -163,6 +163,7 @@ La recherche par parcelle utilise : n° pièce d'identité + site + section + lo
 | `npm run db:migrate` | Crée / met à jour les tables |
 | `npm run db:seed` | Insère le contenu de référence (rejouable, sans écraser les réglages de paiement) |
 | `npm run db:payments` | Ajoute les moyens et réglages de paiement par défaut sans écraser ceux de l'admin |
+| `npm run db:parcel-types` | Ajoute les types de parcelles par défaut sans écraser ceux de l'admin |
 | `npm run db:setup` | `db:migrate` + `db:seed` |
 | `npm run cloudinary:sync` | Envoie les images/documents du seed vers Cloudinary et met à jour la base |
 

@@ -9,14 +9,6 @@ import { Field, ServiceShell } from './Services.jsx';
 
 const STEPS = ['Votre demande', 'Type de parcelle', 'Paiement', 'Confirmation'];
 
-const PARCEL_TYPE_ICONS = {
-  habitation: 'home',
-  commerce: 'building',
-  'plateau-residentiel': 'building',
-  'plateau-bureau': 'building',
-  'villa-dafra': 'home',
-};
-
 const EMPTY_FORM = {
   productType: '', site: '', lastName: '', firstName: '',
   identityType: 'CNIB', identityNumber: '', phone: '', email: '', message: '',
@@ -611,7 +603,7 @@ export default function Subscription() {
             <div className="parcel-types" role="radiogroup" aria-label="Type de parcelle">
               {parcelTypes.map((t) => (
                 <article key={t.code} className="parcel-type-card">
-                  <span className="parcel-type-ico"><Icon name={PARCEL_TYPE_ICONS[t.code] || 'home'} size={24} /></span>
+                  <span className="parcel-type-ico"><Icon name={t.icon || 'home'} size={24} /></span>
                   <h3>{t.name}</h3>
                   {t.description && <p>{t.description}</p>}
                   <button

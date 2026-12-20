@@ -10,6 +10,7 @@ import {
   maskPaymentSettings, sanitizePaymentSettings, listAdminPayments, getAdminPayment, updateAdminPayment,
   syncAdminPayment, PAYMENT_STATUSES, PAYMENT_CATEGORIES, PAYMENT_PROVIDERS,
 } from '../payments.js';
+import { SUBSCRIPTION_PRODUCTS, PARCEL_TYPE_ICONS } from '../parcel-types.js';
 
 export const adminRouter = Router();
 
@@ -235,6 +236,19 @@ createCrud({
     account_label: { type: 'string', max: 120 },
     account_number: { type: 'string', max: 300 },
     payment_link: { type: 'url', max: 500 },
+    enabled: { type: 'bool', default: true },
+    sort: { type: 'int' },
+  },
+});
+
+createCrud({
+  name: 'parcel-types', table: 'parcel_types', order: 'product, sort, id',
+  fields: {
+    product: { type: 'string', required: true, allowed: SUBSCRIPTION_PRODUCTS },
+    name: { type: 'string', required: true, max: 150 },
+    code: { type: 'slug', from: 'name' },
+    description: { type: 'text', max: 600 },
+    icon: { type: 'string', required: true, allowed: PARCEL_TYPE_ICONS },
     enabled: { type: 'bool', default: true },
     sort: { type: 'int' },
   },

@@ -154,6 +154,20 @@ CREATE TABLE IF NOT EXISTS payment_methods (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Types de parcelles proposes a l'etape de selection, configurables depuis l'administration.
+CREATE TABLE IF NOT EXISTS parcel_types (
+  id SERIAL PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  product TEXT NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  icon TEXT NOT NULL DEFAULT 'home',
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Paiements rattaches aux demandes de souscription.
 CREATE TABLE IF NOT EXISTS payments (
   id SERIAL PRIMARY KEY,
@@ -189,3 +203,4 @@ CREATE INDEX IF NOT EXISTS idx_dossiers_identity ON dossiers (identity_number);
 CREATE INDEX IF NOT EXISTS idx_payments_request ON payments (request_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payments_status ON payments (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payment_methods_order ON payment_methods (sort, id);
+CREATE INDEX IF NOT EXISTS idx_parcel_types_order ON parcel_types (product, sort, id);

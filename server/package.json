@@ -10,6 +10,7 @@
     "db:migrate": "node db/migrate.js",
     "db:seed": "node db/seed.js",
     "db:payments": "node db/seed-payments.js",
+    "db:parcel-types": "node db/seed-parcel-types.js",
     "cloudinary:sync": "node scripts/cloudinary-sync.js"
   },
   "dependencies": {

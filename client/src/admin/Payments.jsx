@@ -31,6 +31,28 @@ const EMPTY_METHOD = {
   sort: 10,
 };
 
+const SUBSCRIPTION_PRODUCTS = [
+  'Parcelle',
+  'Plateau résidentiel',
+  'Plateau de bureau',
+  'Villa (Résidences DAFRA)',
+];
+
+const PARCEL_TYPE_ICON_LABELS = {
+  home: 'Maison',
+  building: 'Immeuble / commerce',
+};
+
+const EMPTY_PARCEL_TYPE = {
+  product: 'Parcelle',
+  code: '',
+  name: '',
+  description: '',
+  icon: 'home',
+  enabled: true,
+  sort: 10,
+};
+
 function normalizeSettings(value) {
   const v = value && typeof value === 'object' ? value : {};
   return {
@@ -82,18 +104,24 @@ export default function PaymentsManager() {
   const [methodModal, setMethodModal] = useState(null);
   const [methodError, setMethodError] = useState('');
   const [savingMethod, setSavingMethod] = useState(false);
+  const [parcelTypes, setParcelTypes] = useState([]);
+  const [parcelModal, setParcelModal] = useState(null);
+  const [parcelError, setParcelError] = useState('');
+  const [savingParcel, setSavingParcel] = useState(false);
 
   async function loadAll() {
     setLoading(true);
     setError('');
     try {
-      const [pays, meths, settingsRows] = await Promise.all([
+      const [pays, meths, types, settingsRows] = await Promise.all([
         adminApi('/payments'),
         adminApi('/payment-methods'),
+        adminApi('/parcel-types'),
         adminApi('/settings'),
       ]);
       setPayments(pays || []);
       setMethods(meths || []);
+      setParcelTypes(types || []);
       const row = (settingsRows || []).find((r) => r.key === 'payments');
       setPaySettings(normalizeSettings(row?.value));
     } catch (err) {
@@ -116,6 +144,14 @@ export default function PaymentsManager() {
   async function refreshMethods() {
     try {
       setMethods(await adminApi('/payment-methods'));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function refreshParcelTypes() {
+    try {
+      setParcelTypes(await adminApi('/parcel-types'));
     } catch (err) {
       setError(err.message);
     }
@@ -301,6 +337,91 @@ export default function PaymentsManager() {
       await adminApi(`/payment-methods/${method.id}`, { method: 'DELETE' });
       await refreshMethods();
       setNotice('Moyen de paiement supprimé.');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function openNewParcelType() {
+    const maxSort = parcelTypes.reduce((max, t) => Math.max(max, Number(t.sort) || 0), 0);
+    setParcelError('');
+    setParcelModal({ isNew: true, data: { ...EMPTY_PARCEL_TYPE, sort: maxSort + 1 } });
+  }
+
+  function openEditParcelType(type) {
+    setParcelError('');
+    setParcelModal({
+      isNew: false,
+      data: {
+        ...EMPTY_PARCEL_TYPE,
+        ...type,
+        description: type.description || '',
+        icon: PARCEL_TYPE_ICON_LABELS[type.icon] ? type.icon : 'home',
+        sort: Number(type.sort) || 0,
+        enabled: Boolean(type.enabled),
+      },
+    });
+  }
+
+  function updateParcelType(field, value) {
+    setParcelModal((m) => ({ ...m, data: { ...m.data, [field]: value } }));
+  }
+
+  async function saveParcelType(e) {
+    e.preventDefault();
+    if (!parcelModal) return;
+    const data = parcelModal.data;
+    if (!data.name.trim()) {
+      setParcelError('Le nom du type de parcelle est obligatoire.');
+      return;
+    }
+    setSavingParcel(true);
+    setParcelError('');
+    const payload = {
+      product: data.product,
+      name: data.name.trim(),
+      description: data.description,
+      icon: data.icon,
+      enabled: Boolean(data.enabled),
+      sort: Number(data.sort) || 0,
+    };
+    if (parcelModal.isNew && data.code.trim()) payload.code = data.code.trim();
+    try {
+      if (parcelModal.isNew) {
+        await adminApi('/parcel-types', { method: 'POST', body: payload });
+      } else {
+        await adminApi(`/parcel-types/${data.id}`, { method: 'PUT', body: payload });
+      }
+      setParcelModal(null);
+      setNotice(parcelModal.isNew ? 'Type de parcelle ajouté.' : 'Type de parcelle mis à jour.');
+      await refreshParcelTypes();
+    } catch (err) {
+      setParcelError(err.message);
+    } finally {
+      setSavingParcel(false);
+    }
+  }
+
+  async function toggleParcelType(type) {
+    setError('');
+    setNotice('');
+    try {
+      await adminApi(`/parcel-types/${type.id}`, { method: 'PUT', body: { enabled: !type.enabled } });
+      await refreshParcelTypes();
+      setNotice(`Type « ${type.name} » ${type.enabled ? 'désactivé' : 'activé'}.`);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function deleteParcelType(type) {
+    if (!window.confirm(`Supprimer définitivement le type « ${type.name} » ? Les demandes déjà enregistrées conservent le type choisi.`)) return;
+    setError('');
+    setNotice('');
+    try {
+      await adminApi(`/parcel-types/${type.id}`, { method: 'DELETE' });
+      await refreshParcelTypes();
+      setNotice('Type de parcelle supprimé.');
     } catch (err) {
       setError(err.message);
     }
@@ -548,6 +669,51 @@ export default function PaymentsManager() {
               </table>
             </div>
           </div>
+
+          <div className="panel">
+            <div className="panel-head">
+              <div>
+                <h2>Types de parcelles</h2>
+                <p>Types proposés au client après l’envoi de sa demande, avant le paiement. Ajoutez, modifiez, activez ou réordonnez les types par produit.</p>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" onClick={openNewParcelType}>
+                <Icon name="home" size={16} /> Ajouter un type
+              </button>
+            </div>
+            <div className="table-wrap">
+              <table className="data">
+                <thead>
+                  <tr><th>Ordre</th><th>Type de parcelle</th><th>Produit</th><th>État</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {parcelTypes.map((t) => (
+                    <tr key={t.id}>
+                      <td>{t.sort}</td>
+                      <td>
+                        <div className="pay-method-admin">
+                          <span className="parcel-type-ico"><Icon name={t.icon || 'home'} size={18} /></span>
+                          <div>
+                            <div className="cell-strong">{t.name}</div>
+                            {t.description && <div className="cell-sub">{t.description}</div>}
+                          </div>
+                        </div>
+                      </td>
+                      <td>{t.product}</td>
+                      <td><span className={`badge ${t.enabled ? 'green' : 'grey'}`}>{t.enabled ? 'Activé' : 'Désactivé'}</span></td>
+                      <td className="actions">
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => openEditParcelType(t)}>Modifier</button>
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => toggleParcelType(t)}>{t.enabled ? 'Désactiver' : 'Activer'}</button>
+                        <button type="button" className="btn btn-danger btn-sm" onClick={() => deleteParcelType(t)}>Supprimer</button>
+                      </td>
+                    </tr>
+                  ))}
+                  {parcelTypes.length === 0 && (
+                    <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--muted)', padding: 26 }}>Aucun type de parcelle. Ajoutez-en un.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </>
       )}
 
@@ -644,6 +810,69 @@ export default function PaymentsManager() {
                 )}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {parcelModal && (
+        <div className="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget) setParcelModal(null); }}>
+          <div className="modal" role="dialog" aria-modal="true">
+            <div className="modal-head">
+              <div>
+                <h2>{parcelModal.isNew ? 'Ajouter un type de parcelle' : 'Modifier le type de parcelle'}</h2>
+                <span className="cell-sub">Les modifications s’appliquent immédiatement sur le site public.</span>
+              </div>
+              <button type="button" className="modal-close" onClick={() => setParcelModal(null)} aria-label="Fermer"><Icon name="x" size={20} /></button>
+            </div>
+            <form onSubmit={saveParcelType}>
+              {parcelError && <div className="alert error">{parcelError}</div>}
+              <div className="form-grid">
+                <div className="field">
+                  <label>Produit <span className="req">*</span></label>
+                  <select value={parcelModal.data.product} onChange={(e) => updateParcelType('product', e.target.value)}>
+                    {SUBSCRIPTION_PRODUCTS.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Ordre d’affichage</label>
+                  <input type="number" step="1" value={parcelModal.data.sort} onChange={(e) => updateParcelType('sort', e.target.value)} />
+                </div>
+                <div className="field full">
+                  <label>Nom affiché <span className="req">*</span></label>
+                  <input type="text" value={parcelModal.data.name} onChange={(e) => updateParcelType('name', e.target.value)} required placeholder="Ex. Parcelle à usage d'habitation" />
+                </div>
+                {parcelModal.isNew && (
+                  <div className="field full">
+                    <label>Code technique (facultatif)</label>
+                    <input type="text" value={parcelModal.data.code} onChange={(e) => updateParcelType('code', e.target.value)} placeholder="Généré automatiquement si vide" />
+                  </div>
+                )}
+                <div className="field full">
+                  <label>Description affichée au client</label>
+                  <textarea rows={3} value={parcelModal.data.description} onChange={(e) => updateParcelType('description', e.target.value)} placeholder="Ex. Parcelle viabilisée destinée à la construction d'un logement." />
+                </div>
+                <div className="field">
+                  <label>Icône</label>
+                  <select value={parcelModal.data.icon} onChange={(e) => updateParcelType('icon', e.target.value)}>
+                    {Object.entries(PARCEL_TYPE_ICON_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="pay-check">
+                    <input type="checkbox" checked={parcelModal.data.enabled} onChange={(e) => updateParcelType('enabled', e.target.checked)} />
+                    Afficher ce type sur le site public
+                  </label>
+                </div>
+              </div>
+              <div className="form-actions">
+                <button type="submit" className="btn btn-primary" disabled={savingParcel}>
+                  {savingParcel ? 'Enregistrement…' : parcelModal.isNew ? 'Ajouter le type' : 'Enregistrer les modifications'}
+                </button>
+                <button type="button" className="btn btn-outline" onClick={() => setParcelModal(null)} disabled={savingParcel}>Annuler</button>
+              </div>
+            </form>
           </div>
         </div>
       )}
