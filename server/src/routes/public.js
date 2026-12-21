@@ -10,6 +10,7 @@ import { cloudinaryEnabled } from '../config.js';
 import {
   getPublicPaymentOptions, createSubscriptionPayment, startPaymentCheckout, getPublicPayment,
   confirmOnlinePayment, declareManualPayment, publicPayment, getPaymentSettings, computeDepositAmount, formatAmount,
+  payWithTestCard, siteBaseUrl,
 } from '../payments.js';
 
 export const publicRouter = Router();
@@ -350,6 +351,23 @@ publicRouter.post('/payments/:reference/declare', upload.single('proof'), asyncH
       subdir: 'documents',
     });
   }
-  const payment = await declareManualPayment(req.params.reference, { payerReference, payerPhone, proofUrl });
+  const payment = await declareManualPayment(req.params.reference, { payerReference, payerPhone, proofUrl }, {
+    baseUrl: siteBaseUrl(req),
+  });
   res.json(payment);
+}));
+
+publicRouter.post('/payments/:reference/card-demo', upload.single('proof'), asyncHandler(async (req, res) => {
+  let proofUrl = null;
+  if (req.file) {
+    const file = req.file;
+    if (!imageOrPdf.includes(file.mimetype) && !/\.(jpe?g|png|webp|pdf)$/i.test(file.originalname || '')) {
+      throw new HttpError(400, 'La preuve de paiement doit être une image (JPG, PNG, WebP) ou un PDF.');
+    }
+    proofUrl = await saveBuffer(file.buffer, file.originalname || 'preuve-paiement', {
+      resourceType: file.mimetype === 'application/pdf' ? 'raw' : 'image',
+      subdir: 'documents',
+    });
+  }
+  res.json(await payWithTestCard(req.params.reference, req.body, { proofUrl }));
 }));

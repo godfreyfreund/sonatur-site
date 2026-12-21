@@ -14,9 +14,14 @@ export const DEFAULT_PAYMENT_SETTINGS = {
     'Votre paiement a bien été reçu. Votre dossier est en cours de traitement : un conseiller vous contactera pour la suite de la procédure.',
   methodsLayout: 'grid',
   methodsColumns: 2,
+  paymentTimeoutMinutes: 10,
   stripe: {
     secretKey: '',
     webhookSecret: '',
+  },
+  telegram: {
+    botToken: '',
+    chatId: '',
   },
   paypal: {
     clientId: '',

@@ -38,6 +38,199 @@ function MethodIcon({ category, icon, size = 22 }) {
   return <Icon name={name} size={size} />;
 }
 
+function CopyButton({ value, label = 'Copier' }) {
+  const [copied, setCopied] = useState(false);
+  async function copy(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(value);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = value;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch { /* presse-papiers indisponible */ }
+  }
+  return (
+    <button type="button" className={`copy-btn${copied ? ' copied' : ''}`} onClick={copy} aria-label={copied ? 'Référence copiée' : `${label} la référence`}>
+      <Icon name={copied ? 'check' : 'copy'} size={13} />
+      <span>{copied ? 'Copié !' : label}</span>
+    </button>
+  );
+}
+
+function formatCountdown(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+function cardBrand(number) {
+  const n = String(number || '').replace(/\D/g, '');
+  if (/^4/.test(n)) return { key: 'visa', label: 'Visa' };
+  if (/^(5[1-5]|2[2-7])/.test(n)) return { key: 'mastercard', label: 'Mastercard' };
+  if (/^3[47]/.test(n)) return { key: 'amex', label: 'American Express' };
+  if (/^(6011|65|64[4-9])/.test(n)) return { key: 'discover', label: 'Discover' };
+  return { key: 'other', label: 'Carte bancaire' };
+}
+
+function luhnValid(num) {
+  let sum = 0;
+  let alt = false;
+  for (let i = num.length - 1; i >= 0; i -= 1) {
+    let d = Number(num[i]);
+    if (alt) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    alt = !alt;
+  }
+  return num.length > 0 && sum % 10 === 0;
+}
+
+function CardForm({ reference, amountFormatted, onPaid }) {
+  const [number, setNumber] = useState('');
+  const [holder, setHolder] = useState('');
+  const [exp, setExp] = useState('');
+  const [cvv, setCvv] = useState('');
+  const [proofFile, setProofFile] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const digits = number.replace(/\D/g, '');
+  const brand = cardBrand(digits);
+  const formattedNumber = digits.replace(/(.{4})/g, '$1 ').trim();
+
+  async function submit(e) {
+    e.preventDefault();
+    setError('');
+    if (holder.trim().length < 2) { setError('Indiquez le nom du titulaire de la carte.'); return; }
+    if (digits.length < 13 || !luhnValid(digits)) { setError('Le numéro de carte est invalide.'); return; }
+    const [mm, yy] = exp.split('/');
+    const expMonth = Number(mm);
+    const shortYear = Number(yy);
+    if (!expMonth || expMonth < 1 || expMonth > 12 || !shortYear || String(yy).length !== 2) {
+      setError("Date d'expiration invalide (format MM/AA).");
+      return;
+    }
+    const expYear = 2000 + shortYear;
+    const now = new Date();
+    if (expYear < now.getFullYear() || (expYear === now.getFullYear() && expMonth < now.getMonth() + 1)) {
+      setError('Cette carte est expirée.');
+      return;
+    }
+    if (cvv.length < 3) { setError('Le code de sécurité (CVV) est invalide.'); return; }
+    if (!proofFile) { setError('Joignez une capture (preuve) de paiement.'); return; }
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('number', digits);
+      fd.append('holder', holder.trim());
+      fd.append('expMonth', String(expMonth));
+      fd.append('expYear', String(expYear));
+      fd.append('cvv', cvv);
+      fd.append('proof', proofFile);
+      const updated = await api(`/api/payments/${reference}/card-demo`, {
+        method: 'POST',
+        body: fd,
+      });
+      onPaid(updated);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="card-pay" onSubmit={submit}>
+      <div className={`card-preview brand-${brand.key}`} aria-hidden="true">
+        <div className="card-preview-top">
+          <span className="card-chip" />
+          <span className="card-preview-brand">{brand.label}</span>
+        </div>
+        <div className="card-preview-number">{formattedNumber || '•••• •••• •••• ••••'}</div>
+        <div className="card-preview-meta">
+          <div><span>Titulaire</span><strong>{holder ? holder.toUpperCase() : 'NOM DU TITULAIRE'}</strong></div>
+          <div><span>Expire</span><strong>{exp || 'MM/AA'}</strong></div>
+        </div>
+      </div>
+      {error && <div className="alert error">{error}</div>}
+      <div className="card-fields">
+        <Field label="Nom du titulaire" required>
+          <input type="text" value={holder} onChange={(e) => setHolder(e.target.value)} autoComplete="cc-name" placeholder="Ex. Awa OUEDRAOGO" required />
+        </Field>
+        <Field label="Numéro de carte" required>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="cc-number"
+            value={formattedNumber}
+            onChange={(e) => setNumber(e.target.value.replace(/\D/g, '').slice(0, 19))}
+            placeholder="4242 4242 4242 4242"
+            required
+          />
+        </Field>
+        <div className="card-field-row">
+          <Field label="Expiration (MM/AA)" required>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="cc-exp"
+              value={exp}
+              onChange={(e) => {
+                const d = e.target.value.replace(/\D/g, '').slice(0, 4);
+                setExp(d.length <= 2 ? d : `${d.slice(0, 2)}/${d.slice(2)}`);
+              }}
+              placeholder="12/28"
+              required
+            />
+          </Field>
+          <Field label="CVV" required>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="cc-csc"
+              value={cvv}
+              onChange={(e) => setCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="123"
+              required
+            />
+          </Field>
+        </div>
+        <Field label="Capture de paiement (preuve)" required hint="Capture d’écran ou reçu au format JPG, PNG, WebP ou PDF (5 Mo maximum). Obligatoire pour la vérification.">
+          <input
+            className="file-input"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+            required
+          />
+        </Field>
+      </div>
+      <div className="card-pay-foot">
+        <span><Icon name="lock" size={14} /> Mode démonstration — aucun débit réel. Le numéro complet et le CVV ne sont pas conservés. Le paiement sera validé par nos services après vérification de la capture.</span>
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? 'Envoi…' : `Envoyer la preuve (${amountFormatted})`}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function Receipt({ payment }) {
   const payer = `${payment.request?.firstName || ''} ${payment.request?.lastName || ''}`.trim();
   return (
@@ -50,6 +243,7 @@ function Receipt({ payment }) {
         <div className="receipt-title">
           <span>Reçu de paiement</span>
           <strong>{payment.reference}</strong>
+          <CopyButton value={payment.reference} />
         </div>
       </div>
       <div className="alert success">
@@ -95,10 +289,10 @@ function Receipt({ payment }) {
   );
 }
 
-function PaymentDetails({ payment }) {
+function PaymentDetails({ payment, referenceOnly = false }) {
   const m = payment.method || {};
   const isManual = !['stripe', 'paypal'].includes(payment.provider);
-  const showInstructions = isManual && payment.status !== 'À confirmer';
+  const showInstructions = !referenceOnly && isManual && payment.status !== 'À confirmer';
   return (
     <div className="pay-instructions">
       {showInstructions && m.instructions && (
@@ -113,12 +307,13 @@ function PaymentDetails({ payment }) {
           <strong>{m.account_number}</strong>
         </div>
       )}
-      {showInstructions && (
+      {(referenceOnly || showInstructions) && (
         <div className="pay-ref-box">
           <Icon name="file-text" size={18} />
-          <div>
+          <div className="pay-ref-copy">
             <span>Référence à rappeler dans votre paiement</span>
             <strong>{payment.reference}</strong>
+            <CopyButton value={payment.reference} />
           </div>
         </div>
       )}
@@ -132,7 +327,7 @@ function PaymentDetails({ payment }) {
   );
 }
 
-function PaymentPanel({ reference, retour, annule }) {
+function PaymentPanel({ reference, retour, annule, onReferenceChange }) {
   const [payment, setPayment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -143,6 +338,7 @@ function PaymentPanel({ reference, retour, annule }) {
   const [payerReference, setPayerReference] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
   const [proofFile, setProofFile] = useState(null);
+  const [nowTs, setNowTs] = useState(Date.now());
   const confirmStarted = useRef(false);
 
   const load = useCallback(async () => {
@@ -163,8 +359,41 @@ function PaymentPanel({ reference, retour, annule }) {
     setPayment(null);
     setActionError('');
     setNotice('');
+    setNowTs(Date.now());
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!payment) return undefined;
+    const timer = setInterval(() => setNowTs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [payment]);
+
+  async function restart() {
+    if (!payment?.request?.reference) return;
+    setBusy(true);
+    setActionError('');
+    setNotice('');
+    try {
+      const next = await api('/api/payments', {
+        method: 'POST',
+        body: { requestReference: payment.request.reference, methodCode: payment.method_code },
+      });
+      if (['stripe', 'paypal'].includes(next.provider) && !next.card_demo) {
+        const ready = await api(`/api/payments/${next.reference}/checkout`, { method: 'POST' });
+        if (ready.checkout_url) {
+          window.location.assign(ready.checkout_url);
+          return;
+        }
+      }
+      if (onReferenceChange) onReferenceChange(next.reference);
+      setNotice('Nouvelle référence de paiement créée. Le chronomètre a redémarré.');
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const confirm = useCallback(async () => {
     setConfirming(true);
@@ -254,6 +483,10 @@ function PaymentPanel({ reference, retour, annule }) {
   const isManual = !isOnline;
   const currentStep = payment.status === 'Payé' ? 4 : 3;
   const payerName = `${payment.request?.firstName || ''} ${payment.request?.lastName || ''}`.trim();
+  const expiresAt = payment.expires_at ? new Date(payment.expires_at).getTime() : null;
+  const remainingMs = expiresAt ? Math.max(0, expiresAt - nowTs) : null;
+  const timerExpired = Boolean(expiresAt && remainingMs === 0 && canRetry);
+  const timerUrgent = Boolean(remainingMs !== null && remainingMs > 0 && remainingMs < 120000);
 
   return (
     <>
@@ -267,8 +500,22 @@ function PaymentPanel({ reference, retour, annule }) {
           <span className={`badge ${PAYMENT_STATUS_CLASS[payment.status] || 'grey'}`}>{payment.status}</span>
         </div>
 
+        {canRetry && expiresAt && (
+          <div className={`pay-timer${timerExpired ? ' expired' : timerUrgent ? ' urgent' : ''}`}>
+            <Icon name="timer" size={20} />
+            {timerExpired ? (
+              <span><strong>Délai expiré</strong> — Cette référence n’est plus valable. Relancez le paiement pour en obtenir une nouvelle.</span>
+            ) : (
+              <span>Temps restant pour régler : <strong className="pay-timer-clock">{formatCountdown(remainingMs)}</strong></span>
+            )}
+          </div>
+        )}
+
         <div className="pay-recap compact">
-          <div><span>Référence du paiement</span><strong>{payment.reference}</strong></div>
+          <div>
+            <span>Référence du paiement</span>
+            <span className="ref-copy-line"><strong>{payment.reference}</strong><CopyButton value={payment.reference} /></span>
+          </div>
           <div><span>Référence de la demande</span><strong>{payment.request?.reference}</strong></div>
           <div><span>Demandeur</span><strong>{payerName || '—'}</strong></div>
           <div><span>Produit et site</span><strong>{payment.request?.productType} — {payment.request?.site_name || payment.request?.site}</strong></div>
@@ -299,6 +546,11 @@ function PaymentPanel({ reference, retour, annule }) {
                 <strong>Paiement en cours de vérification</strong>
                 Votre déclaration a bien été reçue. Nos services vérifient le règlement avant de valider définitivement votre paiement.
                 {payment.payer_reference && <div><span className="ref">Référence déclarée : {payment.payer_reference}</span></div>}
+                {payment.card_demo && payment.proof_url && (
+                  <div style={{ marginTop: 8 }}>
+                    <a href={payment.proof_url} target="_blank" rel="noreferrer">Voir la capture envoyée <Icon name="external-link" size={14} /></a>
+                  </div>
+                )}
               </div>
             )}
             {payment.status === 'Échoué' && (
@@ -333,7 +585,18 @@ function PaymentPanel({ reference, retour, annule }) {
             {isOnline && payment.status !== 'Remboursé' && payment.status !== 'Annulé' && (
               <>
                 <PaymentDetails payment={payment} />
-                {canRetry && (
+                {payment.card_demo ? (
+                  canRetry && !timerExpired ? (
+                    <CardForm
+                      reference={payment.reference}
+                      amountFormatted={payment.amount_formatted}
+                      onPaid={(updated) => {
+                        setPayment(updated);
+                        setNotice('Capture envoyée. Votre paiement carte (mode démonstration) est en attente de validation par nos services.');
+                      }}
+                    />
+                  ) : null
+                ) : canRetry && !timerExpired && (
                   <div className="form-actions">
                     <button type="button" className="btn btn-primary" onClick={launchCheckout} disabled={busy || confirming}>
                       <Icon name="lock" size={16} />
@@ -362,9 +625,33 @@ function PaymentPanel({ reference, retour, annule }) {
               </>
             )}
 
-            {isManual && canRetry && (
+            {timerExpired && (
+              <div className="alert error">
+                <strong>Délai de paiement expiré</strong>
+                Le temps imparti pour régler cette référence est écoulé. Aucun montant n’a été débité.
+                Relancez le paiement pour obtenir une nouvelle référence et un nouveau délai.
+                <div style={{ marginTop: 12 }}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={restart} disabled={busy}>
+                    <Icon name="refresh" size={15} /> {busy ? 'Relance…' : 'Relancer le paiement'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isManual && canRetry && !timerExpired && (
               <>
-                <PaymentDetails payment={payment} />
+                <PaymentDetails payment={payment} referenceOnly={payment.card_demo} />
+                {payment.card_demo ? (
+                  <CardForm
+                    reference={payment.reference}
+                    amountFormatted={payment.amount_formatted}
+                    onPaid={(updated) => {
+                      setPayment(updated);
+                      setNotice('Capture envoyée. Votre paiement carte (mode démonstration) est en attente de validation par nos services.');
+                    }}
+                  />
+                ) : (
+                  <>
                 {payment.provider === 'link' && (
                   <div className="form-actions" style={{ marginTop: 0, marginBottom: 18 }}>
                     {payment.checkout_url ? (
@@ -417,6 +704,8 @@ function PaymentPanel({ reference, retour, annule }) {
                     </button>
                   </div>
                 </form>
+                  </>
+                )}
               </>
             )}
           </>
@@ -615,7 +904,7 @@ export default function Subscription() {
         method: 'POST',
         body: { requestReference: requestInfo.reference, methodCode: selectedMethod },
       });
-      if (['stripe', 'paypal'].includes(payment.provider)) {
+      if (['stripe', 'paypal'].includes(payment.provider) && !payment.card_demo) {
         const ready = await api(`/api/payments/${payment.reference}/checkout`, { method: 'POST' });
         if (ready.checkout_url) {
           window.location.assign(ready.checkout_url);
@@ -638,7 +927,7 @@ export default function Subscription() {
         subtitle="Réglez les frais de souscription par carte bancaire, PayPal, Mobile Money, virement ou espèces. Votre reçu est disponible dès validation du paiement."
         crumb="Paiement de la souscription"
       >
-        <PaymentPanel reference={paymentRef} retour={retour} annule={annule} />
+        <PaymentPanel reference={paymentRef} retour={retour} annule={annule} onReferenceChange={(ref) => setParams({ paiement: ref })} />
       </ServiceShell>
     );
   }

@@ -507,6 +507,46 @@ button.parcel-type-card { font: inherit; color: var(--ink); text-align: left; cu
 .receipt .dossier-grid { margin: 16px 0; }
 .receipt-note { font-size: 0.84rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 12px; margin-bottom: 16px; }
 
+/* Reference copiable */
+.copy-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 8px; border: 1px solid #bfe0cb; background: #fff; color: var(--green-dark); font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; white-space: nowrap; }
+.copy-btn:hover { background: #eef7f1; border-color: var(--green); }
+.copy-btn.copied { background: var(--green); border-color: var(--green); color: #fff; }
+.pay-ref-copy { flex: 1; min-width: 0; }
+.ref-copy-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.receipt-title .copy-btn { margin-top: 6px; }
+
+/* Chronometre de paiement */
+.pay-timer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 12px; background: linear-gradient(135deg, #eef7f1, #f7faf8); border: 1px solid #bfe0cb; color: var(--green-dark); font-size: 0.9rem; margin-bottom: 16px; animation: payFade 0.3s ease both; }
+.pay-timer .icon { flex-shrink: 0; }
+.pay-timer-clock { font-size: 1.18rem; letter-spacing: 1px; font-variant-numeric: tabular-nums; color: var(--green-deep); }
+.pay-timer.urgent { background: #fff7e8; border-color: #f0c98a; color: #8a5a00; }
+.pay-timer.urgent .pay-timer-clock { color: #b45309; }
+.pay-timer.expired { background: #fdeeee; border-color: #efc0c0; color: #9b1c1c; }
+@keyframes payFade { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Formulaire carte bancaire (demonstration) */
+.card-pay { margin-top: 6px; animation: payFade 0.3s ease both; }
+.card-preview { position: relative; max-width: 380px; width: 100%; aspect-ratio: 1.586; border-radius: 18px; padding: 22px 24px; color: #fff; display: flex; flex-direction: column; justify-content: space-between; margin: 6px 0 20px; box-shadow: 0 18px 40px rgba(10, 40, 24, 0.25); background: linear-gradient(135deg, #1f2937, #0b1220); overflow: hidden; }
+.card-preview::after { content: ''; position: absolute; width: 220px; height: 220px; border-radius: 50%; background: rgba(255, 255, 255, 0.08); top: -90px; right: -70px; }
+.card-preview.brand-visa { background: linear-gradient(135deg, #1a1f71, #2a3ba8); }
+.card-preview.brand-mastercard { background: linear-gradient(135deg, #eb001b, #f79e1b); }
+.card-preview.brand-amex { background: linear-gradient(135deg, #016fd0, #0b3d91); }
+.card-preview.brand-discover { background: linear-gradient(135deg, #f48120, #2b2b2b); }
+.card-preview-top { display: flex; justify-content: space-between; align-items: center; position: relative; z-index: 1; }
+.card-chip { width: 42px; height: 30px; border-radius: 7px; background: linear-gradient(135deg, #f5d78e, #c9a24b); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.15); }
+.card-preview-brand { font-size: 0.92rem; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }
+.card-preview-number { position: relative; z-index: 1; font-size: 1.32rem; letter-spacing: 2.4px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,0.25); }
+.card-preview-meta { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 16px; }
+.card-preview-meta span { display: block; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.75; margin-bottom: 2px; }
+.card-preview-meta strong { display: block; font-size: 0.82rem; letter-spacing: 0.6px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-fields { display: grid; gap: 14px; margin-bottom: 16px; }
+.card-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.card-pay-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.card-pay-foot > span { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); max-width: 420px; }
+.card-pay-foot > span .icon { color: var(--green-dark); flex-shrink: 0; }
+.card-pay .field { margin-bottom: 0; }
+.pay-shell { animation: payFade 0.25s ease both; }
+
 /* ---------- Admin paiements ---------- */
 .pay-settings-title { font-size: 1rem; margin: 4px 0 4px; }
 .pay-settings-help { color: var(--muted); font-size: 0.86rem; margin-bottom: 14px; }

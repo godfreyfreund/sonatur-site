@@ -22,6 +22,7 @@ export function mergePaymentSettings(raw) {
     ...value,
     stripe: { ...DEFAULT_PAYMENT_SETTINGS.stripe, ...(value.stripe || {}) },
     paypal: { ...DEFAULT_PAYMENT_SETTINGS.paypal, ...(value.paypal || {}) },
+    telegram: { ...DEFAULT_PAYMENT_SETTINGS.telegram, ...(value.telegram || {}) },
   };
 }
 
@@ -50,6 +51,23 @@ function nextSecret(incoming, existing) {
   return value.slice(0, 500);
 }
 
+// Delai de paiement : le chrono demarre a la creation du paiement (clic sur « Payer »).
+export function paymentTimeoutMinutes(settings) {
+  const n = Number(settings?.paymentTimeoutMinutes);
+  return Number.isFinite(n) && n > 0 ? n : 10;
+}
+
+export function paymentExpiresAt(payment, settings) {
+  const created = payment?.created_at ? new Date(payment.created_at).getTime() : Date.now();
+  return new Date(created + paymentTimeoutMinutes(settings) * 60000).toISOString();
+}
+
+export function isPaymentExpired(payment, settings) {
+  if (!payment) return false;
+  if (!['En attente', 'Échoué'].includes(payment.status)) return false;
+  return Date.now() > new Date(paymentExpiresAt(payment, settings)).getTime();
+}
+
 // Valide et fusionne les parametres recus depuis l'admin.
 // Un secret masque ou vide conserve la valeur deja enregistree.
 export function sanitizePaymentSettings(input, existingRaw) {
@@ -68,6 +86,9 @@ export function sanitizePaymentSettings(input, existingRaw) {
     confirmationMessage: boundedString(body.confirmationMessage ?? existing.confirmationMessage ?? '', 'Message de confirmation', { max: 1500, required: false }),
     methodsLayout: ['grid', 'list'].includes(body.methodsLayout) ? body.methodsLayout : existing.methodsLayout,
     methodsColumns: [1, 2, 3].includes(Number(body.methodsColumns)) ? Number(body.methodsColumns) : existing.methodsColumns,
+    paymentTimeoutMinutes: [1, 2, 3, 5, 10, 15, 20, 30, 45, 60].includes(Number(body.paymentTimeoutMinutes))
+      ? Number(body.paymentTimeoutMinutes)
+      : existing.paymentTimeoutMinutes,
     stripe: {
       secretKey: nextSecret(body.stripe?.secretKey, existing.stripe.secretKey),
       webhookSecret: nextSecret(body.stripe?.webhookSecret, existing.stripe.webhookSecret),
@@ -77,6 +98,10 @@ export function sanitizePaymentSettings(input, existingRaw) {
       clientSecret: nextSecret(body.paypal?.clientSecret, existing.paypal.clientSecret),
       mode: paypalMode,
       eurRate: positiveNumber(body.paypal?.eurRate ?? existing.paypal.eurRate, 'Taux de conversion EUR', { integer: false }),
+    },
+    telegram: {
+      botToken: nextSecret(body.telegram?.botToken, existing.telegram.botToken),
+      chatId: boundedString(body.telegram?.chatId ?? existing.telegram.chatId ?? '', 'Chat ID Telegram', { max: 60, required: false }),
     },
   };
 }
@@ -93,6 +118,10 @@ export function maskPaymentSettings(settingsRaw) {
     paypal: {
       ...settings.paypal,
       clientSecret: settings.paypal.clientSecret ? PAYMENT_MASK : '',
+    },
+    telegram: {
+      ...settings.telegram,
+      botToken: settings.telegram.botToken ? PAYMENT_MASK : '',
     },
   };
 }
@@ -111,10 +140,18 @@ export function computeDepositAmount(settings) {
 
 export function isProviderReady(method, settings) {
   if (!method) return false;
-  if (method.provider === 'stripe') return Boolean(settings.stripe?.secretKey);
+  // Carte bancaire : Stripe Checkout si la cle est configuree, sinon formulaire integre de demonstration.
+  if (method.provider === 'stripe') return true;
   if (method.provider === 'paypal') return Boolean(settings.paypal?.clientId && settings.paypal?.clientSecret);
   if (method.provider === 'link') return /^https?:\/\//i.test(method.payment_link || '');
   return true;
+}
+
+// Formulaire carte integre (demonstration) : moyen de categorie carte, manuel ou Stripe sans cle.
+export function isCardDemoMethod(method, settings) {
+  if (!method || method.category !== 'card') return false;
+  if (method.provider === 'manual') return true;
+  return method.provider === 'stripe' && !settings?.stripe?.secretKey;
 }
 
 export function providerNotReadyMessage(method) {
@@ -138,6 +175,7 @@ export function publicMethod(method, settings) {
     brand_color: method.brand_color || '',
     icon: method.icon || '',
     sort: Number(method.sort || 0),
+    demo: isCardDemoMethod(method, settings),
     available: isProviderReady(method, settings),
   };
 }
@@ -214,11 +252,19 @@ export async function publicPayment(payment, settingsOverride) {
     available: method ? isProviderReady(method, settings) : false,
   };
   const details = payment.details || {};
+  const isCardCategory = (method?.category || snapshot.category) === 'card';
+  const cardDemo = isCardCategory && (
+    payment.provider === 'manual' || (payment.provider === 'stripe' && !settings.stripe?.secretKey)
+  );
   return {
     reference: payment.reference,
     status: payment.status,
     amount: Number(payment.amount),
     amount_formatted: formatAmount(payment.amount, settings),
+    card_demo: cardDemo,
+    expires_at: paymentExpiresAt(payment, settings),
+    expired: isPaymentExpired(payment, settings),
+    timeout_minutes: paymentTimeoutMinutes(settings),
     currency: payment.currency,
     currency_label: settings.currencyLabel,
     method_code: payment.method_code,
@@ -240,6 +286,7 @@ export async function publicPayment(payment, settingsOverride) {
       charged_currency: details.charged_currency || null,
       eur_rate: details.eur_rate || null,
       paypal_mode: details.paypal_mode || null,
+      test_mode: Boolean(details.test_mode),
     },
     request: request ? {
       reference: request.reference,
@@ -337,7 +384,7 @@ function paypalApiBase(settings) {
   return settings.paypal.mode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com';
 }
 
-function siteBaseUrl(req) {
+export function siteBaseUrl(req) {
   const configured = process.env.PUBLIC_SITE_URL || '';
   if (configured) return configured.replace(/\/$/, '');
   if (req) {
@@ -661,12 +708,15 @@ export async function startPaymentCheckout(reference, req) {
   if (!method || !method.enabled) throw new HttpError(400, "Ce moyen de paiement n'est plus disponible.");
   const settings = await getPaymentSettings();
   if (!isProviderReady(method, settings)) throw new HttpError(400, providerNotReadyMessage(method));
+  if (isPaymentExpired(payment, settings)) {
+    throw new HttpError(409, 'Le délai de paiement est expiré. Relancez le paiement pour obtenir une nouvelle référence.');
+  }
   const request = await fetchRequest(payment.request_id);
   const requestData = { ...(request?.data || {}), requestReference: request?.reference || '' };
   const baseUrl = siteBaseUrl(req);
 
   let result;
-  if (payment.provider === 'stripe') {
+  if (payment.provider === 'stripe' && settings.stripe?.secretKey) {
     result = await createStripeCheckout(payment, settings, requestData, baseUrl);
   } else if (payment.provider === 'paypal') {
     result = await createPayPalCheckout(payment, settings, requestData, baseUrl);
@@ -725,8 +775,153 @@ export async function confirmOnlinePayment(reference) {
   return { payment: updated, alreadyPaid: false };
 }
 
+// ------------------------- Formulaire carte de demonstration (test) -------------------------
+
+function digitsOnly(value) {
+  return String(value ?? '').replace(/\D/g, '');
+}
+
+function luhnValid(num) {
+  let sum = 0;
+  let alt = false;
+  for (let i = num.length - 1; i >= 0; i -= 1) {
+    let d = Number(num[i]);
+    if (alt) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    alt = !alt;
+  }
+  return sum % 10 === 0;
+}
+
+function detectCardBrand(num) {
+  if (/^4/.test(num)) return 'Visa';
+  if (/^(5[1-5]|2[2-7])/.test(num)) return 'Mastercard';
+  if (/^3[47]/.test(num)) return 'American Express';
+  if (/^(6011|65|64[4-9])/.test(num)) return 'Discover';
+  return 'Carte bancaire';
+}
+
+// Paiement par carte en mode demonstration/test (quand aucune cle Stripe n'est configuree).
+// Ne marque JAMAIS le paiement comme paye : il passe « À confirmer » et l'admin le valide
+// apres reception de la capture. Ne conserve jamais le numero complet ni le CVV.
+export async function payWithTestCard(reference, payload = {}, options = {}) {
+  const payment = await fetchPaymentByReference(reference);
+  if (!payment) throw new HttpError(404, 'Paiement introuvable.');
+  if (payment.status === 'Payé') throw new HttpError(409, 'Ce paiement est déjà réglé.');
+  const settings = await getPaymentSettings();
+  const snapshotCategory = payment.details?.method?.category;
+  const allowedCardDemo = snapshotCategory === 'card' && (
+    payment.provider === 'manual' || (payment.provider === 'stripe' && !settings.stripe?.secretKey)
+  );
+  if (!allowedCardDemo) {
+    throw new HttpError(400, "Le formulaire carte n'est pas disponible pour ce moyen de paiement.");
+  }
+  if (!['En attente', 'Échoué'].includes(payment.status)) {
+    throw new HttpError(409, "Ce paiement ne peut plus être réglé.");
+  }
+  if (isPaymentExpired(payment, settings)) {
+    throw new HttpError(409, 'Le délai de paiement est expiré. Relancez le paiement pour obtenir une nouvelle référence.');
+  }
+  if (!options.proofUrl) {
+    throw new HttpError(400, 'Joignez une capture (preuve) de paiement pour permettre la vérification.');
+  }
+  const number = digitsOnly(payload.number);
+  const holder = String(payload.holder || '').trim();
+  const cvv = digitsOnly(payload.cvv);
+  const expMonth = Number(payload.expMonth);
+  const expYear = Number(payload.expYear);
+  if (holder.length < 2 || holder.length > 120) throw new HttpError(400, 'Indiquez le nom du titulaire de la carte.');
+  if (number.length < 13 || number.length > 19 || !luhnValid(number)) throw new HttpError(400, 'Le numéro de carte est invalide.');
+  if (!Number.isInteger(expMonth) || expMonth < 1 || expMonth > 12) throw new HttpError(400, "La date d'expiration est invalide.");
+  if (!Number.isInteger(expYear) || expYear < 2000 || expYear > 2100) throw new HttpError(400, "La date d'expiration est invalide.");
+  const now = new Date();
+  if (expYear < now.getFullYear() || (expYear === now.getFullYear() && expMonth < now.getMonth() + 1)) {
+    throw new HttpError(400, 'Cette carte est expirée.');
+  }
+  if (cvv.length < 3 || cvv.length > 4) throw new HttpError(400, 'Le code de sécurité (CVV) est invalide.');
+  const card = {
+    brand: detectCardBrand(number),
+    last4: number.slice(-4),
+    exp_month: expMonth,
+    exp_year: expYear,
+    holder,
+  };
+  const details = {
+    ...(payment.details || {}),
+    test_mode: true,
+    provider: 'card-demo',
+    card,
+    proof_submitted_at: new Date().toISOString(),
+  };
+  const { rows } = await query(
+    `UPDATE payments SET status = 'À confirmer', proof_url = COALESCE($1, proof_url),
+       details = $2::jsonb, updated_at = now()
+     WHERE id = $3 RETURNING *`,
+    [options.proofUrl, JSON.stringify(details), payment.id],
+  );
+  const updated = normalizePaymentRow(rows[0]);
+  await sendTelegramProof(updated, settings, {
+    payerReference: 'Paiement carte (mode test)',
+    proofUrl: options.proofUrl,
+  });
+  return publicPayment(updated, settings);
+}
+
+// ------------------------- Notification Telegram -------------------------
+
+async function sendTelegramProof(payment, settings, { payerReference, proofUrl }) {
+  const tg = settings.telegram || {};
+  if (!tg.botToken || !tg.chatId) return;
+  try {
+    const request = await fetchRequest(payment.request_id);
+    const data = request?.data || {};
+    const client = [data.firstName, data.lastName].filter(Boolean).join(' ');
+    const produit = [data.productType, data.parcelType].filter(Boolean).join(' — ') || 'un produit SONATUR';
+    const lines = [
+      `Bonjour, je viens de souscrire à ${produit}.`,
+      '',
+      `Demande : ${request?.reference || '—'}`,
+      `Paiement : ${payment.reference}`,
+      `Montant : ${formatAmount(payment.amount, settings)}`,
+      `Moyen : ${payment.method_name}`,
+      `Client : ${client || '—'}${data.phone ? ` (${data.phone})` : ''}${data.email ? ` — ${data.email}` : ''}`,
+      `Référence déclarée : ${payerReference}`,
+    ];
+    // Securite : on n'utilise jamais d'URL fournie par le client. Seule une preuve
+    // hebergee en HTTPS (Cloudinary) est jointe ; sinon on renvoie vers l'admin.
+    const absolute = proofUrl && /^https:\/\//i.test(proofUrl) ? proofUrl : '';
+    let message = lines.join('\n');
+    if (absolute) message += `\nPreuve : ${absolute}`;
+    else if (proofUrl) message += '\nPreuve jointe : à consulter dans l’espace d’administration.';
+    const api = `https://api.telegram.org/bot${tg.botToken}`;
+    const send = async (method, body) => {
+      const res = await fetch(`${api}/${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) {
+        console.error(`[notification] Telegram ${method} échoué :`, res.status);
+      }
+    };
+    if (absolute && /\.(jpe?g|png|webp)(\?|$)/i.test(absolute)) {
+      await send('sendPhoto', { chat_id: tg.chatId, photo: absolute, caption: message.slice(0, 1024) });
+    } else if (absolute) {
+      await send('sendDocument', { chat_id: tg.chatId, document: absolute, caption: message.slice(0, 1024) });
+    } else {
+      await send('sendMessage', { chat_id: tg.chatId, text: message.slice(0, 4096) });
+    }
+  } catch (err) {
+    console.error('[notification] Telegram :', err.message);
+  }
+}
+
 // Declaration d'un paiement manuel (Mobile Money, virement, especes, lien externe).
-export async function declareManualPayment(reference, payload) {
+export async function declareManualPayment(reference, payload, options = {}) {
   const payment = await fetchPaymentByReference(reference);
   if (!payment) throw new HttpError(404, 'Paiement introuvable.');
   if (payment.status === 'Payé') throw new HttpError(409, 'Ce paiement est déjà réglé.');
@@ -737,14 +932,22 @@ export async function declareManualPayment(reference, payload) {
   if (!['En attente', 'Échoué'].includes(payment.status)) {
     throw new HttpError(409, "Ce paiement ne peut plus être déclaré.");
   }
+  const settings = await getPaymentSettings();
+  if (isPaymentExpired(payment, settings)) {
+    throw new HttpError(409, 'Le délai de paiement est expiré. Relancez le paiement pour obtenir une nouvelle référence.');
+  }
   const { rows } = await query(
     `UPDATE payments SET status = 'À confirmer', payer_reference = $1, payer_phone = $2,
        proof_url = COALESCE($3, proof_url), updated_at = now()
      WHERE id = $4 RETURNING *`,
     [payload.payerReference, payload.payerPhone || null, payload.proofUrl || null, payment.id],
   );
-  const settings = await getPaymentSettings();
-  return publicPayment(normalizePaymentRow(rows[0]), settings);
+  const updated = normalizePaymentRow(rows[0]);
+  await sendTelegramProof(updated, settings, {
+    payerReference: payload.payerReference,
+    proofUrl: payload.proofUrl,
+  });
+  return publicPayment(updated, settings);
 }
 
 export async function getPublicPayment(reference) {

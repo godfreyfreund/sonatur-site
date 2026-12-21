@@ -16,8 +16,10 @@ const EMPTY_SETTINGS = {
   confirmationMessage: '',
   methodsLayout: 'grid',
   methodsColumns: 2,
+  paymentTimeoutMinutes: 10,
   stripe: { secretKey: '', webhookSecret: '' },
   paypal: { clientId: '', clientSecret: '', mode: 'sandbox', eurRate: 655.957 },
+  telegram: { botToken: '', chatId: '' },
 };
 
 const EMPTY_METHOD = {
@@ -80,11 +82,12 @@ function normalizeSettings(value) {
     ...v,
     stripe: { ...EMPTY_SETTINGS.stripe, ...(v.stripe || {}) },
     paypal: { ...EMPTY_SETTINGS.paypal, ...(v.paypal || {}) },
+    telegram: { ...EMPTY_SETTINGS.telegram, ...(v.telegram || {}) },
   };
 }
 
 function methodReady(method, settings) {
-  if (method.provider === 'stripe') return Boolean(settings.stripe?.secretKey);
+  if (method.provider === 'stripe') return true;
   if (method.provider === 'paypal') return Boolean(settings.paypal?.clientId && settings.paypal?.clientSecret);
   if (method.provider === 'link') return /^https?:\/\//i.test(method.payment_link || '');
   return true;
@@ -586,6 +589,15 @@ export default function PaymentsManager() {
                 <label>Message affiché sur le reçu après paiement</label>
                 <textarea rows={2} value={settings.confirmationMessage} onChange={(e) => updateSetting(null, 'confirmationMessage', e.target.value)} />
               </div>
+              <div className="field">
+                <label>Délai de paiement (chronomètre)</label>
+                <select value={settings.paymentTimeoutMinutes} onChange={(e) => updateSetting(null, 'paymentTimeoutMinutes', Number(e.target.value))}>
+                  {[1, 2, 3, 5, 10, 15, 20, 30, 45, 60].map((m) => (
+                    <option key={m} value={m}>{m} minute{m > 1 ? 's' : ''}</option>
+                  ))}
+                </select>
+                <div className="hint">Durée du compte à rebours affiché au client après le clic sur « Payer ». À la fin, la référence expire et le client peut relancer le paiement.</div>
+              </div>
             </div>
 
             <div className="pay-settings-sep" />
@@ -654,6 +666,39 @@ export default function PaymentsManager() {
                 <label>Taux de conversion : 1 EUR = … F CFA</label>
                 <input type="number" min="0.01" step="0.001" value={settings.paypal.eurRate} onChange={(e) => updateSetting('paypal', 'eurRate', e.target.value)} />
                 <div className="hint">Taux de parité fixe par défaut : 655,957.</div>
+              </div>
+            </div>
+
+            <div className="pay-settings-sep" />
+
+            <h3 className="pay-settings-title">Notifications des preuves — Telegram</h3>
+            <p className="pay-settings-help">
+              À chaque preuve de paiement envoyée par un client, un message « Bonjour, je viens de souscrire à … »
+              accompagne la preuve sur Telegram. Créez un bot avec @BotFather, ajoutez-le à votre conversation ou groupe,
+              puis renseignez le jeton du bot et l’identifiant du chat.
+            </p>
+            <div className="form-grid">
+              <div className="field">
+                <label>Jeton du bot Telegram</label>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={settings.telegram.botToken}
+                  onChange={(e) => updateSetting('telegram', 'botToken', e.target.value)}
+                  placeholder="123456789:AAE…"
+                />
+                <div className="hint">Laissez la valeur masquée pour conserver le jeton déjà enregistré.</div>
+              </div>
+              <div className="field">
+                <label>Identifiant du chat (chat_id)</label>
+                <input
+                  type="text"
+                  autoComplete="off"
+                  value={settings.telegram.chatId}
+                  onChange={(e) => updateSetting('telegram', 'chatId', e.target.value)}
+                  placeholder="Ex. 123456789 ou -1001234567890"
+                />
+                <div className="hint">Pour un groupe, commencez par « - ». Écrivez au bot puis utilisez l’API getUpdates pour trouver votre chat_id.</div>
               </div>
             </div>
           </div>
@@ -768,6 +813,17 @@ export default function PaymentsManager() {
                   <dt>Montant débité</dt>
                   <dd>{Number(selected.details.charged_amount).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} {selected.details.charged_currency || 'EUR'}</dd>
                 </div>
+              )}
+              {selected.details?.test_mode && (
+                <div><dt>Mode</dt><dd><span className="badge gold">Paiement de test</span></dd></div>
+              )}
+              {selected.details?.card && (
+                <>
+                  <div><dt>Marque de carte</dt><dd>{selected.details.card.brand || '—'}</dd></div>
+                  <div><dt>Carte (4 derniers chiffres)</dt><dd>•••• •••• •••• {selected.details.card.last4 || '••••'}</dd></div>
+                  <div><dt>Expiration</dt><dd>{String(selected.details.card.exp_month || '').padStart(2, '0')}/{selected.details.card.exp_year || '—'}</dd></div>
+                  <div><dt>Titulaire de la carte</dt><dd>{selected.details.card.holder || '—'}</dd></div>
+                </>
               )}
               {selected.proof_url && (
                 <div className="full">
