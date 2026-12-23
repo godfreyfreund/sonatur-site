@@ -6,6 +6,7 @@ import Icon from '../components/icons.jsx';
 
 const PRODUCT_TYPES = [
   { value: 'parcelles', label: 'Parcelles viabilisées' },
+  { value: 'maisons-residences', label: 'Maisons & Résidences' },
   { value: 'plateaux-residentiels', label: 'Plateaux résidentiels' },
   { value: 'plateaux-bureaux', label: 'Plateaux de bureaux' },
 ];
@@ -48,7 +49,7 @@ export const RESOURCES = {
   },
   products: {
     title: 'Produits',
-    description: 'Parcelles viabilisées, plateaux résidentiels et plateaux de bureaux.',
+    description: 'Parcelles viabilisées, maisons & résidences, plateaux résidentiels et plateaux de bureaux.',
     endpoint: '/products',
     singular: 'produit',
     columns: [

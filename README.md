@@ -82,7 +82,7 @@ Changez le mot de passe après la première connexion (ou modifiez `ADMIN_PASSWO
 |---|---|
 | Accueil | `/` |
 | À propos | `/presentation`, `/mot-du-dg`, `/qualite`, `/politique-rse` |
-| Nos produits | `/parcelles-viabilisees`, `/plateaux-residentiels`, `/plateaux-de-bureaux` |
+| Nos produits | `/produits`, `/parcelles-viabilisees`, `/maisons-residences`, `/plateaux-residentiels`, `/plateaux-de-bureaux` |
 | Projets | `/realisations`, `/projets-en-cours`, `/projets-a-venir`, `/reserves-foncieres` |
 | Actualités | `/actualites`, `/actualites/:slug` |
 | Galeries | `/galeries` |

@@ -6,7 +6,7 @@ import Icon from '../components/icons.jsx';
 const SUBSCRIPTION_PRODUCTS = ['Parcelle', 'Plateau résidentiel', 'Plateau de bureau', 'Villa (Résidences DAFRA)'];
 const PARCEL_TYPE_ICON_LABELS = { home: 'Maison', building: 'Immeuble', briefcase: 'Bureau', 'map-pin': 'Parcelle', layers: 'Plateau', grid: 'Grille', star: 'Étoile' };
 const EMPTY_PARCEL_TYPE = { product: 'Parcelle', code: '', name: '', description: '', price: 0, image_url: '', icon: 'home', enabled: true, sort: 10 };
-const PRODUCT_TYPE_MAP = { 'Parcelle': 'parcelles', 'Plateau résidentiel': 'plateaux-residentiels', 'Plateau de bureau': 'plateaux-bureaux' };
+const PRODUCT_TYPE_MAP = { 'Parcelle': 'parcelles', 'Villa (Résidences DAFRA)': 'maisons-residences', 'Plateau résidentiel': 'plateaux-residentiels', 'Plateau de bureau': 'plateaux-bureaux' };
 
 export default function ParcelTypesManager({ onGoToProducts }) {
   const [parcelTypes, setParcelTypes] = useState([]);

@@ -74,6 +74,7 @@ export function formatDate(value, withTime = false) {
 
 export const PRODUCT_LABELS = {
   parcelles: 'Parcelles viabilisées',
+  'maisons-residences': 'Maisons & Résidences',
   'plateaux-residentiels': 'Plateaux résidentiels',
   'plateaux-bureaux': 'Plateaux de bureaux',
 };

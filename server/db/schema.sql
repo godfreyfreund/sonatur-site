@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS sites (
 
 CREATE TABLE IF NOT EXISTS products (
   id SERIAL PRIMARY KEY,
-  type TEXT NOT NULL CHECK (type IN ('parcelles', 'plateaux-residentiels', 'plateaux-bureaux')),
+  type TEXT NOT NULL CHECK (type IN ('parcelles', 'maisons-residences', 'plateaux-residentiels', 'plateaux-bureaux')),
   slug TEXT UNIQUE NOT NULL,
   title TEXT NOT NULL,
   description TEXT,
@@ -52,6 +52,11 @@ CREATE TABLE IF NOT EXISTS products (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Etend la contrainte des types de produits (ajout de « maisons-residences »). Rejouable.
+ALTER TABLE products DROP CONSTRAINT IF EXISTS products_type_check;
+ALTER TABLE products ADD CONSTRAINT products_type_check
+  CHECK (type IN ('parcelles', 'maisons-residences', 'plateaux-residentiels', 'plateaux-bureaux'));
 
 CREATE TABLE IF NOT EXISTS projects (
   id SERIAL PRIMARY KEY,

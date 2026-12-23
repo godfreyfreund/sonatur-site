@@ -5,6 +5,7 @@ import { asyncHandler, HttpError } from '../http.js';
 import { str, optional, email, phone, oneOf } from '../validate.js';
 import { createRequest, findDossier, publicDossier } from '../requests.js';
 import { SUBSCRIPTION_PRODUCTS, listParcelTypes, findParcelType } from '../parcel-types.js';
+import { PRODUCT_TYPES, listCatalog, getCatalogType } from '../catalog.js';
 import { saveBuffer } from '../media.js';
 import { cloudinaryEnabled } from '../config.js';
 import {
@@ -43,7 +44,7 @@ publicRouter.get('/pages/:slug', asyncHandler(async (req, res) => {
 
 publicRouter.get('/products', asyncHandler(async (req, res) => {
   const type = optional(req.query.type, 'Type', { max: 40 });
-  const allowed = ['parcelles', 'plateaux-residentiels', 'plateaux-bureaux'];
+  const allowed = PRODUCT_TYPES;
   const params = [];
   let where = 'WHERE p.published = TRUE';
   if (type) {
@@ -57,6 +58,16 @@ publicRouter.get('/products', asyncHandler(async (req, res) => {
     params,
   );
   res.json(rows);
+}));
+
+publicRouter.get('/catalog', asyncHandler(async (_req, res) => {
+  res.json({ types: await listCatalog() });
+}));
+
+publicRouter.get('/catalog/:type', asyncHandler(async (req, res) => {
+  const data = await getCatalogType(req.params.type);
+  if (!data) throw new HttpError(404, 'Type de produit introuvable.');
+  res.json(data);
 }));
 
 publicRouter.get('/projects', asyncHandler(async (req, res) => {
@@ -275,7 +286,15 @@ publicRouter.post('/services/subscription/parcel-type', asyncHandler(async (req,
   const productType = request.data?.productType || 'Parcelle';
   const type = await findParcelType(productType, parcelTypeCode);
   if (!type) throw new HttpError(400, "Ce type de parcelle n'est pas proposé pour ce produit.");
-  const data = { ...(request.data || {}), parcelType: type.name, parcelTypeCode: type.code, parcelPrice: Number(type.price || 0) };
+  const data = {
+    ...(request.data || {}),
+    parcelType: type.name,
+    parcelTypeCode: type.code,
+    parcelPrice: Number(type.price || 0),
+    parcelId: null,
+    parcelTitle: '',
+    productPrice: 0,
+  };
   await query('UPDATE requests SET data = $1::jsonb, updated_at = now() WHERE id = $2', [JSON.stringify(data), request.id]);
   res.json({ reference, parcelType: type.name, parcelTypeCode: type.code, price: Number(type.price || 0) });
 }));
@@ -305,10 +324,12 @@ publicRouter.post('/services/subscription/parcel', asyncHandler(async (req, res)
     ...(request.data || {}),
     parcelId: product.id,
     parcelTitle: product.title,
-    parcelPrice: productPrice > 0 ? productPrice : Number(request.data?.parcelPrice || 0),
+    productPrice,
+    // Le montant a regler reste le prix de souscription du type choisi.
+    parcelPrice: Number(request.data?.parcelPrice || 0),
   };
   await query('UPDATE requests SET data = $1::jsonb, updated_at = now() WHERE id = $2', [JSON.stringify(data), request.id]);
-  res.json({ reference, parcelId: product.id, parcelTitle: product.title, price: data.parcelPrice });
+  res.json({ reference, parcelId: product.id, parcelTitle: product.title, price: data.parcelPrice, productPrice });
 }));
 
 // ------------------------- Paiement de la souscription -------------------------

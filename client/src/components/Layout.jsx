@@ -17,7 +17,9 @@ const NAV = [
   {
     label: 'Nos produits',
     children: [
+      { label: 'Tous nos produits', to: '/produits' },
       { label: 'Parcelles viabilisées', to: '/parcelles-viabilisees' },
+      { label: 'Maisons & Résidences', to: '/maisons-residences' },
       { label: 'Plateaux résidentiels', to: '/plateaux-residentiels' },
       { label: 'Plateaux de bureaux', to: '/plateaux-de-bureaux' },
     ],

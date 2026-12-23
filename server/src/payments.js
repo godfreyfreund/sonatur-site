@@ -294,6 +294,7 @@ export async function publicPayment(payment, settingsOverride) {
       productType: data.productType || '',
       parcelType: data.parcelType || '',
       parcelPrice: Number(data.parcelPrice || 0),
+      productPrice: Number(data.productPrice || 0),
       parcelTitle: data.parcelTitle || '',
       parcelId: data.parcelId || null,
       site: data.site || '',

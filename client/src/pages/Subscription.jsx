@@ -7,10 +7,11 @@ import {
 import Icon from '../components/icons.jsx';
 import { Field, ServiceShell } from './Services.jsx';
 
-const STEPS = ['Votre demande', 'Type de parcelle', 'Parcelle', 'Paiement', 'Confirmation'];
+const STEPS = ['Votre demande', 'Type de bien', 'Bien', 'Paiement', 'Confirmation'];
 
 const PRODUCT_TYPE_MAP = {
   'Parcelle': 'parcelles',
+  'Villa (Résidences DAFRA)': 'maisons-residences',
   'Plateau résidentiel': 'plateaux-residentiels',
   'Plateau de bureau': 'plateaux-bureaux',
 };
@@ -259,10 +260,10 @@ function Receipt({ payment }) {
         <div><span>Payeur</span><strong>{payer || '—'}</strong></div>
         <div><span>Produit</span><strong>{payment.request?.productType}</strong></div>
         {payment.request?.parcelType && (
-          <div><span>Type de parcelle</span><strong>{payment.request.parcelType}</strong></div>
+          <div><span>Type de bien</span><strong>{payment.request.parcelType}</strong></div>
         )}
         {payment.request?.parcelTitle && (
-          <div><span>Parcelle choisie</span><strong>{payment.request.parcelTitle}</strong></div>
+          <div><span>Bien choisi</span><strong>{payment.request.parcelTitle}</strong></div>
         )}
         <div><span>Site</span><strong>{payment.request?.site_name || payment.request?.site}</strong></div>
         {payment.payer_reference && (
@@ -520,7 +521,7 @@ function PaymentPanel({ reference, retour, annule, onReferenceChange }) {
           <div><span>Demandeur</span><strong>{payerName || '—'}</strong></div>
           <div><span>Produit et site</span><strong>{payment.request?.productType} — {payment.request?.site_name || payment.request?.site}</strong></div>
           {payment.request?.parcelType && (
-            <div><span>Type de parcelle</span><strong>{payment.request.parcelType}</strong></div>
+            <div><span>Type de bien</span><strong>{payment.request.parcelType}</strong></div>
           )}
           <div className="pay-recap-amount"><span>{payment.deposit_label}</span><strong>{payment.amount_formatted}</strong></div>
         </div>
@@ -730,8 +731,9 @@ export default function Subscription() {
   const paymentRef = params.get('paiement');
   const retour = params.get('retour') === '1';
   const annule = params.get('annule') === '1';
-  const prefillProduct = { parcelles: 'Parcelle', 'plateaux-residentiels': 'Plateau résidentiel', 'plateaux-bureaux': 'Plateau de bureau' }[params.get('produit')] || '';
+  const prefillProduct = { parcelles: 'Parcelle', 'maisons-residences': 'Villa (Résidences DAFRA)', 'plateaux-residentiels': 'Plateau résidentiel', 'plateaux-bureaux': 'Plateau de bureau' }[params.get('produit')] || '';
   const prefillSite = params.get('site') || '';
+  const pendingBien = Number(params.get('bien')) || 0;
   useTitle(paymentRef ? 'Paiement de la souscription' : 'Souscrire à un produit');
 
   const [form, setForm] = useState({ ...EMPTY_FORM, productType: prefillProduct, site: prefillSite });
@@ -858,6 +860,22 @@ export default function Subscription() {
           ? `${price.toLocaleString('fr-FR')} F CFA`
           : prev.amountFormatted,
       }));
+      if (pendingBien) {
+        try {
+          const bien = await api('/api/services/subscription/parcel', {
+            method: 'POST',
+            body: { reference: requestInfo.reference, productId: pendingBien },
+          });
+          setSelectedParcel({
+            id: bien.parcelId || pendingBien,
+            title: bien.parcelTitle || 'Bien sélectionné',
+            price: Number(bien.price || 0),
+            productPrice: Number(bien.productPrice || 0),
+          });
+        } catch {
+          // Bien présélectionné indisponible : le client le choisit dans la liste.
+        }
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.message);
@@ -874,15 +892,12 @@ export default function Subscription() {
         method: 'POST',
         body: { reference: requestInfo.reference, productId: product.id },
       });
-      const price = Number(data.price || 0);
-      setSelectedParcel({ id: product.id, title: product.title, price });
-      setRequestInfo((prev) => ({
-        ...prev,
-        amount: price > 0 ? price : prev.amount,
-        amountFormatted: price > 0
-          ? `${price.toLocaleString('fr-FR')} F CFA`
-          : prev.amountFormatted,
-      }));
+      setSelectedParcel({
+        id: product.id,
+        title: product.title,
+        price: Number(data.price || 0),
+        productPrice: Number(data.productPrice || 0),
+      });
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(err.message);
@@ -936,13 +951,13 @@ export default function Subscription() {
     return (
       <ServiceShell
         eyebrow="Service en ligne"
-        title="Sélection de la parcelle"
-        subtitle="Chargement des parcelles disponibles…"
-        crumb="Parcelle"
+        title="Sélection du bien"
+        subtitle="Chargement des biens disponibles…"
+        crumb="Bien"
       >
         <Stepper current={2} />
         <div className="form-card pay-shell">
-          <div className="loading"><div className="spinner" />Chargement des parcelles…</div>
+          <div className="loading"><div className="spinner" />Chargement des biens…</div>
         </div>
       </ServiceShell>
     );
@@ -952,16 +967,16 @@ export default function Subscription() {
     return (
       <ServiceShell
         eyebrow="Service en ligne"
-        title="Sélection de la parcelle"
-        subtitle="Votre type de parcelle est enregistré. Choisissez maintenant la parcelle qui correspond à votre projet."
-        crumb="Parcelle"
+        title="Sélection du bien"
+        subtitle="Votre type de bien est enregistré. Choisissez maintenant le bien qui correspond à votre projet."
+        crumb="Bien"
       >
         <Stepper current={2} />
         <div className="form-card pay-shell">
           <div className="pay-head">
             <div>
               <span className="eyebrow">Étape 3 sur 5</span>
-              <h2>Quelle parcelle souhaitez-vous ?</h2>
+              <h2>Quel bien souhaitez-vous ?</h2>
             </div>
             <span className="badge blue">Demande enregistrée</span>
           </div>
@@ -969,18 +984,18 @@ export default function Subscription() {
             <div><span>Référence de la demande</span><strong>{requestInfo.reference}</strong></div>
             <div><span>Demandeur</span><strong>{requestInfo.fullName}</strong></div>
             <div><span>Produit</span><strong>{requestInfo.productType}</strong></div>
-            <div><span>Type de parcelle</span><strong>{parcelType.name}</strong></div>
+            <div><span>Type de bien</span><strong>{parcelType.name}</strong></div>
             <div><span>Site</span><strong>{requestInfo.siteLabel}</strong></div>
           </div>
           {error && <div className="alert error">{error}</div>}
           {productsError && <div className="alert error">{productsError}</div>}
           {products.length === 0 && !productsError && (
             <div className="alert error">
-              Aucune parcelle disponible pour ce type. Contactez nos services au numéro vert.
+              Aucun bien disponible pour ce type. Contactez nos services au numéro vert.
             </div>
           )}
           {products.length > 0 && (
-            <div className="parcel-types" role="radiogroup" aria-label="Parcelle">
+            <div className="parcel-types" role="radiogroup" aria-label="Bien">
               {products.map((p) => (
                 <article key={p.id} className="parcel-type-card">
                   {p.image_url && (
@@ -1003,7 +1018,7 @@ export default function Subscription() {
                     onClick={() => selectProduct(p)}
                     disabled={Boolean(parcelBusy)}
                   >
-                    {parcelBusy === p.id ? 'Enregistrement…' : 'Choisir cette parcelle'}
+                    {parcelBusy === p.id ? 'Enregistrement…' : 'Choisir ce bien'}
                   </button>
                 </article>
               ))}
@@ -1016,7 +1031,7 @@ export default function Subscription() {
               onClick={() => { setParcelType(null); setSelectedParcel(null); setError(''); }}
               disabled={Boolean(parcelBusy)}
             >
-              <Icon name="arrow-left" size={15} /> Modifier le type de parcelle
+              <Icon name="arrow-left" size={15} /> Modifier le type de bien
             </button>
           </div>
         </div>
@@ -1028,16 +1043,16 @@ export default function Subscription() {
     return (
       <ServiceShell
         eyebrow="Service en ligne"
-        title="Sélection du type de parcelle"
+        title="Sélection du type de bien"
         subtitle="Votre demande est enregistrée. Choisissez le type de parcelle qui correspond à votre projet avant de régler les frais de souscription."
-        crumb="Type de parcelle"
+        crumb="Type de bien"
       >
         <Stepper current={1} />
         <div className="form-card pay-shell">
           <div className="pay-head">
             <div>
-              <span className="eyebrow">Étape 2 sur 4</span>
-              <h2>Quel type de parcelle souhaitez-vous ?</h2>
+              <span className="eyebrow">Étape 2 sur 5</span>
+              <h2>Quel type de bien souhaitez-vous ?</h2>
             </div>
             <span className="badge blue">Demande enregistrée</span>
           </div>
@@ -1053,14 +1068,14 @@ export default function Subscription() {
           </div>
           {error && <div className="alert error">{error}</div>}
           {typesError && <div className="alert error">{typesError}</div>}
-          {typesLoading && <div className="loading"><div className="spinner" />Chargement des types de parcelle…</div>}
+          {typesLoading && <div className="loading"><div className="spinner" />Chargement des types disponibles…</div>}
           {!typesLoading && !typesError && parcelTypes.length === 0 && (
             <div className="alert error">
-              Aucun type de parcelle n’est disponible pour le moment. Contactez nos services au numéro vert.
+              Aucun type n’est disponible pour le moment. Contactez nos services au numéro vert.
             </div>
           )}
           {parcelTypes.length > 0 && (
-            <div className="parcel-types" role="radiogroup" aria-label="Type de parcelle">
+            <div className="parcel-types" role="radiogroup" aria-label="Type de bien">
               {parcelTypes.map((t) => (
                 <article key={t.code} className="parcel-type-card">
                   {t.image_url && (
@@ -1123,7 +1138,7 @@ export default function Subscription() {
       <ServiceShell
         eyebrow="Service en ligne"
         title="Souscrire à un produit"
-        subtitle="Votre type de parcelle est enregistré. Choisissez maintenant votre moyen de paiement pour régler les frais de souscription."
+        subtitle="Votre type de bien est enregistré. Choisissez maintenant votre moyen de paiement pour régler les frais de souscription."
         crumb="Souscription"
       >
         <Stepper current={3} />
@@ -1139,9 +1154,9 @@ export default function Subscription() {
             <div><span>Référence de la demande</span><strong>{requestInfo.reference}</strong></div>
             <div><span>Demandeur</span><strong>{requestInfo.fullName}</strong></div>
             <div><span>Produit</span><strong>{requestInfo.productType}</strong></div>
-            <div><span>Type de parcelle</span><strong>{parcelType.name}</strong></div>
+            <div><span>Type de bien</span><strong>{parcelType.name}</strong></div>
             {selectedParcel && (
-              <div><span>Parcelle choisie</span><strong>{selectedParcel.title}</strong></div>
+              <div><span>Bien choisi</span><strong>{selectedParcel.title}</strong></div>
             )}
             <div><span>Site</span><strong>{requestInfo.siteLabel}</strong></div>
             <div className="pay-recap-amount">
@@ -1223,7 +1238,7 @@ export default function Subscription() {
               onClick={() => { setParcelType(null); setSelectedParcel(null); setProducts([]); setError(''); }}
               disabled={busy}
             >
-              Modifier le type de parcelle
+              Modifier le type de bien
             </button>
             <button
               type="button"
@@ -1251,7 +1266,7 @@ export default function Subscription() {
     <ServiceShell
       eyebrow="Service en ligne"
       title="Souscrire à un produit"
-      subtitle="Parcelle viabilisée, plateau résidentiel, plateau de bureau ou villa : déposez votre demande et réglez les frais de souscription en ligne. Un conseiller vous accompagne jusqu’à la prise en charge en agence."
+      subtitle="Parcelle viabilisée, maison et résidence, plateau résidentiel ou plateau de bureau : choisissez un type, consultez les biens et réglez les frais de souscription en ligne. Un conseiller vous accompagne jusqu’à la prise en charge en agence."
       crumb="Souscription"
     >
       <Stepper current={0} />
@@ -1259,7 +1274,7 @@ export default function Subscription() {
         <h3 style={{ marginBottom: 8 }}>Procédure de souscription</h3>
         <ol className="steps" style={{ marginTop: 6 }}>
           <li><span className="step-dot">1</span><span><span className="step-label">Remplir et valider le formulaire de demande en ligne</span></span></li>
-          <li><span className="step-dot">2</span>            <span><span className="step-label">Choisir le type de maison ou de parcelle souhaité dans le formulaire</span></span></li>
+          <li><span className="step-dot">2</span>            <span><span className="step-label">Choisir le type et le bien souhaités</span></span></li>
           <li><span className="step-dot">3</span><span><span className="step-label">Régler les frais de souscription : carte bancaire, PayPal, Mobile Money, virement ou espèces</span></span></li>
           <li><span className="step-dot">4</span><span><span className="step-label">Recevoir votre reçu de paiement et la confirmation de prise en charge</span></span></li>
           <li><span className="step-dot">5</span><span><span className="step-label">Poursuivre la constitution du dossier avec votre conseiller</span></span></li>
@@ -1281,15 +1296,15 @@ export default function Subscription() {
       <form className="form-card" onSubmit={onSubmit}>
         {error && <div className="alert error">{error}</div>}
         <h3>Demande de souscription</h3>
-        <p className="form-intro">Les champs marqués d’un astérisque sont obligatoires. Choisissez votre produit, sélectionnez le type de maison ou de parcelle : vous passerez ensuite directement au paiement.</p>
+        <p className="form-intro">Les champs marqués d’un astérisque sont obligatoires. Choisissez votre produit, puis son type et le bien souhaité : vous passerez ensuite au paiement des frais de souscription.</p>
         <div className="form-grid">
           <Field label="Produit souhaité" required>
             <select value={form.productType} onChange={(e) => { set('productType')(e.target.value); setChosenType(''); setError(''); }} required>
               <option value="">Sélectionnez un produit</option>
-              <option>Parcelle</option>
-              <option>Plateau résidentiel</option>
-              <option>Plateau de bureau</option>
-              <option>Villa (Résidences DAFRA)</option>
+              <option value="Parcelle">Parcelles viabilisées</option>
+              <option value="Villa (Résidences DAFRA)">Maisons &amp; Résidences</option>
+              <option value="Plateau résidentiel">Plateaux résidentiels</option>
+              <option value="Plateau de bureau">Plateaux de bureaux</option>
             </select>
           </Field>
           {form.productType && (

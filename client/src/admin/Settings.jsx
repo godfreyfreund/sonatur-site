@@ -136,7 +136,7 @@ export default function SettingsManager() {
 
       <div className="panel">
         <div className="panel-head">
-          <div><h2>Images de la page d’accueil</h2><p>Photos des cartes « mission », « vision », « qualité » et des trois produits.</p></div>
+          <div><h2>Images de la page d’accueil</h2><p>Photos des cartes « mission », « vision », « qualité » et des quatre produits.</p></div>
           <button type="button" className="btn btn-primary btn-sm" disabled={savingKey === 'home'} onClick={() => save('home')}>{savingKey === 'home' ? 'Enregistrement…' : 'Enregistrer'}</button>
         </div>
         <div className="form-grid">
@@ -146,7 +146,7 @@ export default function SettingsManager() {
               <ImageInput value={data.home[name] || ''} onChange={(v) => updateHome(name, v)} />
             </div>
           ))}
-          {[['parcelles', 'Produit — Parcelles viabilisées'], ['plateaux-residentiels', 'Produit — Plateaux résidentiels'], ['plateaux-bureaux', 'Produit — Plateaux de bureaux']].map(([name, label]) => (
+          {[['parcelles', 'Produit — Parcelles viabilisées'], ['maisons-residences', 'Produit — Maisons & Résidences'], ['plateaux-residentiels', 'Produit — Plateaux résidentiels'], ['plateaux-bureaux', 'Produit — Plateaux de bureaux']].map(([name, label]) => (
             <div className="field" key={name}>
               <label>{label}</label>
               <ImageInput value={(data.home.productImages || {})[name] || ''} onChange={(v) => updateHomeProduct(name, v)} />

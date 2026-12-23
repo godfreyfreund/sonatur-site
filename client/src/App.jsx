@@ -3,6 +3,7 @@ import Layout from './components/Layout.jsx';
 import Home from './pages/Home.jsx';
 import { MotDuDg, PolitiqueRse, Presentation, Qualite } from './pages/About.jsx';
 import Products from './pages/Products.jsx';
+import Catalog from './pages/Catalog.jsx';
 import Projects from './pages/Projects.jsx';
 import { NewsDetail, NewsList } from './pages/News.jsx';
 import Gallery from './pages/Gallery.jsx';
@@ -39,7 +40,9 @@ export default function App() {
         <Route path="mot-du-dg" element={<MotDuDg />} />
         <Route path="qualite" element={<Qualite />} />
         <Route path="politique-rse" element={<PolitiqueRse />} />
+        <Route path="produits" element={<Catalog />} />
         <Route path="parcelles-viabilisees" element={<Products type="parcelles" />} />
+        <Route path="maisons-residences" element={<Products type="maisons-residences" />} />
         <Route path="plateaux-residentiels" element={<Products type="plateaux-residentiels" />} />
         <Route path="plateaux-de-bureaux" element={<Products type="plateaux-bureaux" />} />
         <Route path="realisations" element={<Projects type="realises" />} />

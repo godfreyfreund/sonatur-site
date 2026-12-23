@@ -50,8 +50,31 @@ export function createApp() {
   return app;
 }
 
+async function ensureProductTypes() {
+  // Etend la contrainte des types de produits si la base existante ne connait pas encore
+  // le type « maisons-residences ».
+  const { rows } = await query(
+    `SELECT conname FROM pg_constraint
+     WHERE conrelid = 'products'::regclass AND contype = 'c'
+       AND pg_get_constraintdef(oid) ILIKE '%type%'`,
+  );
+  if (rows.length === 0) return;
+  for (const row of rows) {
+    await query(`ALTER TABLE products DROP CONSTRAINT IF EXISTS "${String(row.conname).replace(/"/g, '""')}"`);
+  }
+  await query(
+    `ALTER TABLE products ADD CONSTRAINT products_type_check
+     CHECK (type IN ('parcelles', 'maisons-residences', 'plateaux-residentiels', 'plateaux-bureaux'))`,
+  );
+}
+
 export async function initApp() {
   // Verifie la connexion et cree le compte admin par defaut si besoin.
   await query('SELECT 1');
   await ensureAdminUser();
+  try {
+    await ensureProductTypes();
+  } catch (err) {
+    console.warn('[demarrage] Mise a jour du schema des produits ignoree :', err.message);
+  }
 }

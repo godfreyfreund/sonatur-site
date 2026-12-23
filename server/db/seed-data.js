@@ -22,6 +22,7 @@ export const settings = {
     qualityImage: 'galerie-18.jpg',
     productImages: {
       parcelles: 'voirie-1.jpg',
+      'maisons-residences': 'dafra-2.jpg',
       'plateaux-residentiels': 'dafra-2.jpg',
       'plateaux-bureaux': 'zafara-8.jpg',
     },
@@ -201,6 +202,19 @@ export const products = [
   { type: 'parcelles', slug: 'garango-site-t', title: 'Parcelles viabilisées — Garango (Site T)', site: 'T', location: 'Garango', image: 'galerie-05.jpg', description: "Parcelles aménagées à Garango, avec des équipements publics favorisant un cadre de vie agréable." },
   { type: 'parcelles', slug: 'tougan-site-t1', title: 'Parcelles viabilisées — Tougan (Site T1)', site: 'T1', location: 'Tougan', image: 'galerie-06.jpg', description: "Parcelles issues des initiatives d'urbanisation de Tougan qui améliorent les infrastructures et les services." },
   { type: 'parcelles', slug: 'ziniare-site-zi', title: 'Parcelles viabilisées — Ziniaré (Site ZI)', site: 'ZI', location: 'Ziniaré', image: 'galerie-07.jpg', description: "Parcelles du site de Ziniaré, un projet d'aménagement qui améliore l'habitat et les infrastructures." },
+  {
+    type: 'maisons-residences',
+    slug: 'residences-dafra-villa-f4',
+    title: 'Villa F4 extensible R+1 — Résidences DAFRA',
+    site: 'DAFRA',
+    location: 'Bindougousso, Bobo-Dioulasso',
+    image: 'dafra-2.jpg',
+    price: 'À partir de 49 080 000 F CFA TTC',
+    surface: 'F4 extensible R+1',
+    status: 'Commercialisation ouverte',
+    features: ['66 villas et duplex', 'Villa F4 extensible R+1', 'Paiement échelonné sur 24 mois'],
+    description: "Les Résidences DAFRA vous ouvrent les portes d'un cadre de vie d'exception à Bindougousso, secteur 31 à Bobo-Dioulasso : villas F4 extensibles en R+1, à partir de 49 080 000 F CFA TTC, avec paiement échelonné sur 24 mois.",
+  },
 ];
 
 export const projects = [

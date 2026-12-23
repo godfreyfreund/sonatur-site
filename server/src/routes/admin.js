@@ -11,6 +11,7 @@ import {
   syncAdminPayment, PAYMENT_STATUSES, PAYMENT_CATEGORIES, PAYMENT_PROVIDERS,
 } from '../payments.js';
 import { SUBSCRIPTION_PRODUCTS, PARCEL_TYPE_ICONS } from '../parcel-types.js';
+import { PRODUCT_TYPES } from '../catalog.js';
 
 export const adminRouter = Router();
 
@@ -291,7 +292,7 @@ createCrud({
 createCrud({
   name: 'products', table: 'products', order: 'type, sort, id',
   fields: {
-    type: { type: 'string', required: true, allowed: ['parcelles', 'plateaux-residentiels', 'plateaux-bureaux'] },
+    type: { type: 'string', required: true, allowed: PRODUCT_TYPES },
     title: { type: 'string', required: true, max: 200 },
     slug: { type: 'slug', from: 'title' },
     description: { type: 'text', max: 4000 },

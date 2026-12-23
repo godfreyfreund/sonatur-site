@@ -106,12 +106,16 @@ async function main() {
     }
 
     for (const [i, p] of resolvedProducts.entries()) {
+      const features = Array.isArray(p.features) && p.features.length
+        ? p.features
+        : ['Parcelles d’habitation', 'Parcelles de commerce', 'Viabilisation complète'];
       await client.query(
-        `INSERT INTO products (type, slug, title, description, image_url, location, price, status, features, site_id, published, sort)
-         VALUES ($1, $2, $3, $4, $5, $6, NULL, 'Disponible', $7::jsonb, (SELECT id FROM sites WHERE code = $8), TRUE, $9)
+        `INSERT INTO products (type, slug, title, description, image_url, location, price, surface, status, features, site_id, published, sort)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, (SELECT id FROM sites WHERE code = $11), TRUE, $12)
          ON CONFLICT (slug) DO UPDATE SET type = EXCLUDED.type, title = EXCLUDED.title, description = EXCLUDED.description,
-           image_url = EXCLUDED.image_url, location = EXCLUDED.location, site_id = EXCLUDED.site_id, sort = EXCLUDED.sort, updated_at = now()`,
-        [p.type, p.slug, p.title, p.description, p.image_url, p.location, JSON.stringify(['Parcelles d’habitation', 'Parcelles de commerce', 'Viabilisation complète']), p.site, i + 1],
+           image_url = EXCLUDED.image_url, location = EXCLUDED.location, price = EXCLUDED.price, surface = EXCLUDED.surface,
+           status = EXCLUDED.status, features = EXCLUDED.features, site_id = EXCLUDED.site_id, sort = EXCLUDED.sort, updated_at = now()`,
+        [p.type, p.slug, p.title, p.description, p.image_url, p.location, p.price || null, p.surface || null, p.status || 'Disponible', JSON.stringify(features), p.site || null, i + 1],
       );
     }
 

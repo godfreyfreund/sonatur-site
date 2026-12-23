@@ -168,9 +168,9 @@ export default function Home() {
           <div className="section-head center">
             <span className="eyebrow">Nos produits</span>
             <h2>Des terrains et des espaces pour tous vos projets</h2>
-            <p className="lead">Parcelles viabilisées, plateaux résidentiels et plateaux de bureaux : la SONATUR vous accompagne dans votre installation.</p>
+            <p className="lead">Parcelles viabilisées, maisons et résidences, plateaux résidentiels et plateaux de bureaux : la SONATUR vous accompagne dans votre installation.</p>
           </div>
-          <div className="grid grid-3">
+          <div className="grid grid-4">
             <article className="card">
               <div className="card-img"><img src={productImgs.parcelles || '/uploads/seed/voirie-1.jpg'} alt="Parcelles viabilisées SONATUR" loading="lazy" /></div>
               <div className="card-body">
@@ -178,6 +178,15 @@ export default function Home() {
                 <h3>Parcelles viabilisées</h3>
                 <p>Des parcelles aménagées sur 13 sites à Ouagadougou, Bobo-Dioulasso, Ouahigouya, Dédougou, Orodara, Garango, Tougan, Ziniaré et Silmiougou.</p>
                 <Link className="card-link" to="/parcelles-viabilisees">Voir les sites disponibles <Icon name="arrow-right" size={16} /></Link>
+              </div>
+            </article>
+            <article className="card">
+              <div className="card-img"><img src={productImgs['maisons-residences'] || '/uploads/seed/dafra-2.jpg'} alt="Maisons & Résidences SONATUR" loading="lazy" /></div>
+              <div className="card-body">
+                <span className="tag gold">Logements</span>
+                <h3>Maisons &amp; Résidences</h3>
+                <p>Des villas et maisons neuves, dont les Résidences DAFRA à Bindougousso (Bobo-Dioulasso) : villas F4 extensibles R+1 à partir de 49 080 000 F CFA TTC.</p>
+                <Link className="card-link" to="/maisons-residences">Découvrir Maisons &amp; Résidences <Icon name="arrow-right" size={16} /></Link>
               </div>
             </article>
             <article className="card">
@@ -198,6 +207,9 @@ export default function Home() {
                 <Link className="card-link" to="/plateaux-de-bureaux">Découvrir les plateaux de bureaux <Icon name="arrow-right" size={16} /></Link>
               </div>
             </article>
+          </div>
+          <div style={{ marginTop: 22 }}>
+            <Link className="btn btn-outline" to="/produits">Voir tous nos produits par type</Link>
           </div>
           <div className="callout">
             <h3>Vous cherchez une parcelle sur un site précis ?</h3>
