@@ -21,6 +21,15 @@ const EMPTY_FORM = {
   identityType: 'CNIB', identityNumber: '', phone: '', email: '', message: '',
 };
 
+// Le prix d'un bien peut etre un texte libre (ex. « A partir de 49 080 000 F CFA TTC »)
+// ou un nombre : on affiche le texte tel quel, ou le nombre formate.
+function formatProductPrice(price) {
+  const raw = String(price ?? '').trim();
+  if (!raw) return '';
+  const num = Number(raw.replace(/\s/g, '').replace(',', '.'));
+  return Number.isFinite(num) && num > 0 ? `${num.toLocaleString('fr-FR')} F CFA` : raw;
+}
+
 function Stepper({ current }) {
   return (
     <ol className="pay-stepper" aria-label="Étapes de la souscription">
@@ -1007,9 +1016,9 @@ export default function Subscription() {
                   <h3>{p.title}</h3>
                   {p.location && <p>{p.location}</p>}
                   {p.surface && <p className="cell-sub">Superficie : {p.surface}</p>}
-                  {Number(p.price) > 0 && (
+                  {p.price && (
                     <p className="parcel-type-price">
-                      Prix : <strong>{Number(p.price).toLocaleString('fr-FR')} F CFA</strong>
+                      Prix : <strong>{formatProductPrice(p.price)}</strong>
                     </p>
                   )}
                   <button
